@@ -1,5 +1,5 @@
-// Reexporta un barrio con el editor: lo mismo que abrir el editor, tocar 📦 Exportar, descomprimir el zip sobre la carpeta y correr
-// barrios.js, pero sin manos. Para rehacer un barrio después de cambiar el exportador. El atlas lo arma WeedJS al cargar el juego.
+// Reexporta un barrio con el editor: lo mismo que abrir el editor, tocar 📦 Exportar y descomprimir el zip sobre la carpeta, pero
+// sin manos. Para rehacer un barrio después de cambiar el exportador. El atlas lo arma WeedJS al cargar el juego.
 // Con el juego servido (node herramientas/servir.js 8010): node herramientas/reexportar.js <carabobo|parquechas> [--opción …]
 //   --url http://127.0.0.1:8010   dónde está servido (por defecto, ese)
 //   --sal <carpeta>               escribe el barrio exportado ahí y no toca el del juego; sirve para ver qué cambiaría
@@ -84,6 +84,5 @@ function sinFecha(nombre, b) {
 
   // el atlas horneado de antes (ahora lo arma WeedJS al cargar)
   if (!SAL && fs.existsSync(path.join(B, 'atlas'))) { fs.rmSync(path.join(B, 'atlas'), { recursive: true }); console.log('borrado: atlas/ (lo arma WeedJS al cargar)'); }
-  if (!SAL) require('child_process').execFileSync('node', [path.join(__dirname, 'barrios.js')], { stdio: 'inherit' });
   console.log(`listo en ${seg(t0)}`);
 })().catch(e => { console.error(e); process.exit(1); });
