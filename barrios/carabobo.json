@@ -69,6 +69,7 @@
     "giro": 2.2,
     "masa": 1200,
     "rozamiento": 0.25,
-    "camara": 0.12
+    "camara": 0.12,
+    "inclinacion": 30
   }
 }
