@@ -51,7 +51,7 @@ const Paredes = (() => {
       const x = s.O[0] + s.a[0] * uc + s.b[0] * vc, y = s.O[1] + s.a[1] * uc + s.b[1] * vc;
       const z = s.O3[2] + s.E1[2] * uc / s.Tw + s.E2[2] * vc / s.Th;
       usados.add(nombre); n++;
-      return [["grafitis_" + nombre, x, y, r4(a[0]), r4(b[1]), r4(b[0] / b[1]), r4(a[1] / a[0]), tinte, s.suelo, iz, s.n[0], s.n[1], s.n[2], r2(z), r2(alfa)]];
+      return [["grafitis_" + nombre, x, y, r4(a[0]), r4(b[1]), r4(b[0] / b[1]), r4(a[1] / a[0]), tinte, s.suelo, iz, s.n[0], s.n[1], s.n[2], z, r2(alfa)]];
     }
     // ---- las tres clases
     function grande(s, libre, rng, x, y, out) {

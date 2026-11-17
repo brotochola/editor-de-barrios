@@ -508,7 +508,7 @@ const Caras = (() => {
         if (sY > -Infinity) { a.suelo = Math.max(a.suelo, sY); a.iz = IZ.accesorio; } }
       const todas = tiles.concat(accs);
       ranurasDe[e.id] = ranuras(cands, todas, todas.map(t => caja(t.poli)), rank);
-      const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4;
+      const r4 = (v) => Math.round(v * 1e4) / 1e4;
       // piezas en el mundo, por clase (cuántas casas usan esta variante: e.n)
       for (const t of todas) { const k = "p_" + (t.acc ? "accesorio" : t.borde ? "borde" + (t.bk ? "_" + t.bk : "") : t.cuadro === "_white" ? "liso" : t.pre === "m" ? "fondo" : t.pre === "d" ? "dibujo" : t.pre === "f" ? "fachada" : t.pre === "r" ? "techo" : t.pre === "v" ? "ventana" : "propia"); st[k] = (st[k] || 0) + (e.n || 1); }
       // cada pieza: [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y, tinte, y de orden (la de su
@@ -516,7 +516,7 @@ const Caras = (() => {
       // ventana prendida, de la hoja «ventanas»))]; sin normal, un accesorio. El lugar y la y de orden sin redondear: el exportador los pasa
       // al pie de la casa (y redondea igual las de un mismo plano, así la y de orden les queda igual)
       variantes[e.id] = todas.map(t => { const v = [t.cuadro, t.p[0], t.p[1], r4(t.sx), r4(t.sy), r4(t.kx), r4(t.ky), t.tn, t.suelo, t.iz];
-        if (t.n) v.push(r2(t.n[0]), r2(t.n[1]), r2(t.n[2]), r2(t.z)); if (t.ventana) v.push(1); return v; });
+        if (t.n) v.push(t.n[0], t.n[1], t.n[2], t.z); if (t.ventana) v.push(1); return v; });
       // el pie de la casa (de donde cuelgan el colisionador y la sombra): el punto más al frente de las cajas apoyadas
       let foot = [0, 0], fy = 1e9;
       for (const cs of D.casters) { if (cs.c[2] - cs.h[2] > .3) continue;
@@ -551,7 +551,7 @@ const Caras = (() => {
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const m = j * nx + i; if (!mask[m]) continue;
           const u = (i + .5) * CELDA, v = (j + .5) * CELDA; if (dentro4(t.poli, O[0] + a[0] * u + b[0] * v, O[1] + a[1] * u + b[1] * v)) { mask[m] = 0; hay--; } } }
       if (!hay) continue;
-      out.push({ O, a, b, Tw, Th, nx, ny, mask, suelo: c.suelo, n: c.F.n.map(v => Math.round(v * 100) / 100), O3: q.O, E1: q.E1, E2: q.E2, L: len(q.E1) });
+      out.push({ O, a, b, Tw, Th, nx, ny, mask, suelo: c.suelo, n: c.F.n.slice(), O3: q.O, E1: q.E1, E2: q.E2, L: len(q.E1) });
     }
     return out;
   }

@@ -151,7 +151,7 @@ const Exportar = (() => {
     const lugar = (t, Jf) => { const x = r2(t[1] - Jf[0]), y = r2(t[2] - Jf[1]); return { x, y, so: r2(r2(t[8] - Jf[1]) - y) }; };
     const cara = (t, Jf) => { const L = lugar(t, Jf);
       return { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], skewX: t[5], skewY: t[6], tint: t[7], sortOffsetY: L.so, innerZ: t[9],
-        faceNormalX: r2(t[10]), faceNormalY: r2(K * t[10] - t[11]), faceNormalZ: r2(t[12]), faceHeight: r1(t[13] * SF) }; };
+        faceNormalX: r4(t[10]), faceNormalY: r4(K * t[10] - t[11]), faceNormalZ: r4(t[12]), faceHeight: r3(t[13] * SF) }; };
     const piezaCara = (R, t, Jf) => R.agregar(cuadroDe(t[0]), cara(t, Jf));
     const piezaAcc = (R, t, Jf) => { const L = lugar(t, Jf); R.agregar(cuadroDe(t[0]), { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], sortOffsetY: L.so, innerZ: t[9] }); };
     // una ventana prendida: como una cara (en el plano de su pared, encima de la ventana), sin tinte (va siempre blanco: la clase de la escena
