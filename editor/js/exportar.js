@@ -26,6 +26,12 @@ const Exportar = (() => {
   // las ramas de adelante (y su follaje) se ordenan 2,8 m de piso más cerca de la cámara que el tronco: la copa se abre hacia adelante
   // y tapa la mesa o el banco que está debajo
   const COPA_ADELANTE = 2.8 * SYN * SF;
+  // px de mundo por metro para lo redondo que choca (el radio de un árbol, de un objeto, de un poste): el promedio de lo ancho (SF) y lo
+  // hondo (SYN · SF) del piso (13,5 con la proyección de 30°)
+  const PXM = SF * (1 + SYN) / 2;
+  // tres largos de sombra por metro de alto (px), de un sol alto a uno bajo, para simplificar la sombra de una casa: shadowLengthRatio de
+  // 0,2 a 2 · CZ · SF (3, 10 y 31 con la proyección de 30°)
+  const LSOL = [.2, .64, 2].map(k => Math.round(k * CZ * SF));
   // un registro de decoraciones (una clase, arreglos planos): su paleta de cuadros (textures) y un valor por decoración en cada clave
   class Registro {
     constructor(clase, extra) { this.r = { class: clase, ...extra }; this.pal = new Map(); this.n = 0; }
@@ -56,10 +62,10 @@ const Exportar = (() => {
         const p = [0, 1, 2].map(k => cs.c[k] + sx * cs.h[0] * cs.ax[0][k] + sy * cs.h[1] * cs.ax[1][k] + sz * cs.h[2] * cs.ax[2][k]);
         const z = Math.round(Math.max(0, p[2]) * 20) / 20, q = JP(p[0] - foot[0], p[1] - foot[1]); if (!lv.has(z)) lv.set(z, []); lv.get(z).push(q); }
       // de esos, sólo los que alguna vez quedan en el borde: los que están en la envolvente con el sol en 48 rumbos y 3 largos
-      // (de 3 a 31 px por metro: shadowLengthRatio de 0,2 a 2 · CZ · SF), y sin el corrimiento (sol a pique)
+      // (LSOL), y sin el corrimiento (sol a pique)
       const P = []; for (const [z, ps] of lv) for (const [x, y] of R3.hull(ps)) P.push([r1(x), r1(y), z]);
       const usa = new Set();
-      for (let a = 0; a < 48; a++) for (const L of [0, 3, 10, 31]) { if (!L && a) continue;
+      for (let a = 0; a < 48; a++) for (const L of [0, ...LSOL]) { if (!L && a) continue;
         const dx = Math.cos(a / 48 * 2 * Math.PI) * L, dy = Math.sin(a / 48 * 2 * Math.PI) * L;
         for (const q of R3.hull(P.map((p, i) => [p[0] + p[2] * dx, p[1] + p[2] * dy, i]))) usa.add(q[2]); }
       const Q = simplificar([...usa].sort((a, b) => a - b).map(i => P[i]));
@@ -68,7 +74,7 @@ const Exportar = (() => {
     // y 24 rumbos con 3 largos) pierda más del 1 % de su área: los tanques, las cumbreras bajas, los parapetos y los aleros
     // casi no la mueven y el volumen (VolumeShadowCaster.setHull) sale con un tercio menos de vértices y triángulos.
     // Sacar puntos sólo achica la sombra: nunca sale más grande que la casa
-    const SOL = [[0, 0]]; for (let a = 0; a < 24; a++) for (const L of [3, 10, 31]) SOL.push([Math.cos(a / 24 * 2 * Math.PI) * L, Math.sin(a / 24 * 2 * Math.PI) * L]);
+    const SOL = [[0, 0]]; for (let a = 0; a < 24; a++) for (const L of LSOL) SOL.push([Math.cos(a / 24 * 2 * Math.PI) * L, Math.sin(a / 24 * 2 * Math.PI) * L]);
     const areaPol = (H) => { let s = 0; for (let i = 0; i < H.length; i++) { const p = H[i], q = H[(i + 1) % H.length]; s += p[0] * q[1] - q[0] * p[1]; } return Math.abs(s) / 2; };
     const areasSol = (P) => SOL.map(([dx, dy]) => areaPol(R3.hull(P.map(p => [p[0] + p[2] * dx, p[1] + p[2] * dy]))));
     const simplificar = (P, tol = .01) => { const A0 = areasSol(P);
@@ -161,7 +167,7 @@ const Exportar = (() => {
         const nombre = sp.t + "_" + id, config = { k: o.kind };
         if (sp.t === "poste" && sp.l) config.l = 1;
         const col = o.collider ? cts.length && pieCol(cts, foot) : null;
-        if (col) config.col = col; else if (!o.collider) config.r = r1(.15 * 13.5);
+        if (col) config.col = col; else if (!o.collider) config.r = r1(.15 * PXM);
         if (cts.length) { config.sp = sombraPts(cts, foot); }
         const caras = new Registro("Cara"), acc = new Registro("Accesorio"), vent = new Registro("Ventana");
         for (const t of H.variantes[id]) if (t.length < 14) piezaAcc(acc, t, Jf); else if (t[14] === 1) piezaVentana(vent, t, Jf); else piezaCara(caras, t, Jf);
@@ -221,12 +227,12 @@ const Exportar = (() => {
         ramas.agregar(cuadro, { x: r1(p.dx * E * fl), y: r1(p.dy * E), scaleX: r3(E * fl * p.sx), scaleY: r3(E * p.sy), rotation: r3(p.rot * fl), anchorX: r2(p.ax), anchorY: r2(p.ay),
           innerZ: p.z, sortOffsetY: p.z > 0 ? r1(COPA_ADELANTE) : 0, sway: p.sway ? 1 : 0, swayAmplitude: r3(.01 + az() * .01), swayFrequency: r3(.4 + az() * .3) }); }
       if (S) Object.assign(config, { sil: "arboles_" + base(t) + "_sil", silAncla: [r4(S.ax), r4(S.ay)], silEscala: [r3(E / SIL * fl), r3(E / SIL)] });
-      config.alto = r1(R.h * E); config.r = r1(.28 * 13.5);
+      config.alto = r1(R.h * E); config.r = r1(.28 * PXM);
       prefabs[nombre] = { class: "Arbol", config, decorations: [ramas.salida({ sortOffsetY: 0 })].filter(Boolean) };
       return nombre; };
     let nPiezasArboles = 0;
     B.arboles.forEach((a, n) => { const [x, y] = PW(a.x, a.y), nombre = arbolPrefab(a.t, a.flip), P = prefabs[nombre], ent = { name: "Arbol" + (n + 1), x: r1(x), y: r1(y), prefab: nombre };
-      if (r1(a.cr * 13.5) !== P.config.r) ent.config = { r: r1(a.cr * 13.5) };
+      if (r1(a.cr * PXM) !== P.config.r) ent.config = { r: r1(a.cr * PXM) };
       nPiezasArboles += P.decorations.length ? P.decorations[0].x.length : 0; entidades.push(ent); });
     const nArboles = B.arboles.length, nPrefabsArboles = Object.values(prefabs).filter(p => p.class === "Arbol").length;
     // ---------- 3b. tránsito (Ley 24.449 y Código de Tránsito de CABA), para que los autos del juego respeten la ley:
@@ -281,7 +287,7 @@ const Exportar = (() => {
       const [x, y] = PW(e.x, e.y);
       // la planta de una maceta armada va subida sobre la tierra: o, en px de mundo (e.o viene en texeles del dibujo)
       const hd = F[f] && F[f].hd; if (!hd || !hd.hoja) throw new Error("objeto sin hoja (img/objetos): " + f);
-      return { f, x, y, fl: !!fl, solido: r1(e.cr * 13.5) > 0, e: hd.e || 1, ...(e.cruce && e.cruce._cid >= 0 ? { cr: e.cruce._cid, ej: e.eje } : {}), ...(e.o ? { o: r1(e.o * F[e.f].hd.e) } : {}) }; });
+      return { f, x, y, fl: !!fl, solido: r1(e.cr * PXM) > 0, e: hd.e || 1, ...(e.cruce && e.cruce._cid >= 0 ? { cr: e.cruce._cid, ej: e.eje } : {}), ...(e.o ? { o: r1(e.o * F[e.f].hd.e) } : {}) }; });
     const deco = new Registro("Prop"); let nPropsSolidos = 0;
     for (const p of props) {
       if (p.solido) { nPropsSolidos++;
@@ -419,7 +425,7 @@ const Exportar = (() => {
     // ---------- 8. meta y la escena
     const nDecoraciones = nTiles + nVentanas + nGrafitis + nPiezasArboles + nPropsDeco + cables.n + lineas.n;
     const meta = { packageFormat: FORMATO, editor: "Editor de Barrios", fecha: new Date().toISOString(), seed: B.SEED, knobs: { ...C },
-      MW, MH, MG: W.MG || 0, WW, WH, SF, K, SYN, CZ, GC, CW, CH: CHh, WG: WGc, HG: HGc, PW: PWc, PH: PHc, NS, CELL, PXM: 13.5, pisoPartes: offs,
+      MW, MH, MG: W.MG || 0, WW, WH, SF, K, SYN, CZ, GC, CW, CH: CHh, WG: WGc, HG: HGc, PW: PWc, PH: PHc, NS, CELL, PXM: r3(PXM), pisoPartes: offs,
       // la escena: su archivo; las hojas del barrio (img/<nombre>.png|json); cuántos flowfields de peatones (ff_peaton0..)
       escena: carpeta + ".scene.json", hojas, hojasCaras, hojasVentanas, peatones: targets.length,
       // (skew: 1 siempre: las casas van por caras)

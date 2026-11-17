@@ -56,7 +56,8 @@ ROT_APROX = float(sys.argv[sys.argv.index("--rot") + 1]) if "--rot" in sys.argv 
 PW, PH, MG = CFG_B["PW"], CFG_B["PH"], CFG_B["MG"]
 INICIO = CFG_B["INICIO"]
 MW, MH = PW + 2 * MG, PH + 2 * MG
-K, SYN = .16, .5           # proyección oblicua del juego (R3.K, R3.SYN)
+K, SYN = 0, .736           # la proyección del editor (R3.K, R3.SYN en editor/js/r3d.js): cambiarla junto con ella. Los real_*.js de
+                           # editor/recursos se armaron con la oblicua de 30° (K = .16, SYN = .5): sus calles siguen esos rumbos
 
 ANG = []
 for k in range(48):
