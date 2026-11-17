@@ -77,6 +77,13 @@ const Caras = (() => {
       d[o] = T.d[s]; d[o + 1] = T.d[s + 1]; d[o + 2] = T.d[s + 2]; d[o + 3] = T.d[s + 3]; }
     return { w, h, d };
   }
+  // la textura traspuesta: u' = v, v' = u (un triángulo, u + v ≤ 1, queda igual: sirve para darlo vuelta sin cambiarlo)
+  function trasponer(T) {
+    const w = T.h, h = T.w, d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = (x * T.w + y) * 4, o = (y * w + x) * 4;
+      d[o] = T.d[s]; d[o + 1] = T.d[s + 1]; d[o + 2] = T.d[s + 2]; d[o + 3] = T.d[s + 3]; }
+    return { w, h, d };
+  }
   function hash(T) { let a = 0x811c9dc5 ^ T.w, b = 0x9e3779b9 ^ T.h;
     for (let i = 0; i < T.d.length; i += 4) { const v = T.d[i] | T.d[i + 1] << 8 | T.d[i + 2] << 16 | T.d[i + 3] << 24;
       a = Math.imul(a ^ v, 16777619); b = Math.imul(b ^ (v >>> 3), 2246822519); }
@@ -385,7 +392,7 @@ const Caras = (() => {
         } else {
           // dibujo propio: la cara entera
           st.propias++; let T = D.tex.get(fi); if (!T) { if (F0.tex) aplicarCapas(F0.tex); T = textura(F0); D.tex.set(fi, T); }
-          sub.push({ T, O: F.O, E1: F.E1, E2: F.E2, tinte: hexDe(L.map(v => v / G * 255)), girable: !F.tri, clave: fi, principal: !F.tri, pre: "p" });
+          sub.push({ T, O: F.O, E1: F.E1, E2: F.E2, tinte: hexDe(L.map(v => v / G * 255)), girable: !F.tri, tri: F.tri, clave: fi, principal: !F.tri, pre: "p" });
         }
         // el contorno de las caras de color liso y de los techos de material (las de dibujo propio lo traen en su textura): una
         // tira de GROSOR px de textura por dentro de cada borde, del color de la cara llevado a su oscuro (como contorno()), con
@@ -414,6 +421,10 @@ const Caras = (() => {
           const qn = Math.min(Math.abs(A2[0]) / la, Math.abs(B2[1]) / lb), qt = Math.min(Math.abs(B2[0]) / lb, Math.abs(A2[1]) / la);
           if (q.girable && qt > qn) { const k = "t:" + q.clave; let Tt = D.tex.get(k); if (!Tt) { Tt = transponer(q.T); D.tex.set(k, Tt); }
             q.O = add(q.O, q.E1); const e1 = q.E1; q.E1 = q.E2; q.E2 = sc3(e1, -1); q.T = Tt; q.trans = true; }
+          // un triángulo con dibujo propio (el hastial de un techo a dos aguas) no se gira: se traspone (con su u vertical en pantalla
+          // la escala x salía 0 y no se veía)
+          else if (q.tri && qt > qn) { const k = "s:" + q.clave; let Ts = D.tex.get(k); if (!Ts) { Ts = trasponer(q.T); D.tex.set(k, Ts); }
+            const e1 = q.E1; q.E1 = q.E2; q.E2 = e1; q.T = Ts; q.trans = true; }
           // en una pared, columnas tan finas como haga falta para que cada pieza se ordene bien con lo que está al pie. El fondo de una pared
           // de material (la baldosa, compartida por todas) se corta con las de este uso: con la más fina de todos sus usos, una pared de frente
           // iba en columnas finísimas por la pared más inclinada del barrio (piezas de más: el tope de WeedJS); sus copias por nivel son chicas
@@ -450,7 +461,15 @@ const Caras = (() => {
           const g = sp.reg.grid[0]; if (sp.reg.grid.length !== 1) console.warn("accesorio en más de una pieza", g.nombre);
           tiles.push({ rank: r, cuadro: g.nombre, p: [x0 + w / 2, y0 + h / 2], sx: k, sy: k, kx: 0, ky: 0, tn: 0xffffff, iz, objetivo: J([P[0], P[1], 0])[1], poli: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]] });
           continue; }
-        const q = it.q, T = q.reg, A = J(q.E1), B = J(q.E2), a = [A[0] / T.w, A[1] / T.w], b = [B[0] / T.h, B[1] / T.h];
+        let q = it.q; const T = q.reg;
+        // una cara lisa (la textura blanca) o un triángulo liso (TRI) en la orientación que deja escala y skew sanos: con su borde u
+        // vertical en pantalla (un techo plano en algunos rumbos) la escala x salía 0 y el skew y infinito (la pieza no se veía). La
+        // blanca se da vuelta sola (u = E2, v = −E1); el medio cuadrado, traspuesto (u = E2, v = E1: es simétrico). (Una copia: las
+        // ranuras de los grafitis siguen con la cara como es)
+        if (T === BLANCO || T === TRI) { const A0 = J(q.E1), B0 = J(q.E2), la = Math.hypot(A0[0], A0[1]) || 1e-9, lb = Math.hypot(B0[0], B0[1]) || 1e-9;
+          if (Math.min(Math.abs(B0[0]) / lb, Math.abs(A0[1]) / la) > Math.min(Math.abs(A0[0]) / la, Math.abs(B0[1]) / lb)) {
+            const e1 = q.E1; q = T === TRI ? { ...q, E1: q.E2, E2: e1 } : { ...q, O: add(q.O, q.E1), E1: q.E2, E2: sc3(e1, -1) }; } }
+        const A = J(q.E1), B = J(q.E2), a = [A[0] / T.w, A[1] / T.w], b = [B[0] / T.h, B[1] / T.h];
         const sx = a[0], sy = b[1], kx = b[0] / b[1], ky = a[1] / a[0];
         // una cara lisa (la textura blanca teñida) va en columnas: una pieza sola se ordena por un solo pie, y en una pared que corre
         // hacia el fondo (o en la tapa larga de un muro) el pie sube o baja decenas de px de punta a punta (la gente parada al pie,
