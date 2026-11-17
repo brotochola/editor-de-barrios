@@ -478,7 +478,47 @@ const Exportar = (() => {
   }
   const fr = (x, y, w, h) => ({ frame: { x, y, w, h }, rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w, h }, sourceSize: { w, h } });
   const hoja = (frames, image, cv, extra = {}) => ({ frames, animations: Object.fromEntries(Object.keys(frames).map(k => [k, [k]])), meta: { app: "Editor de Barrios", image, size: { w: cv.width, h: cv.height }, scale: 1, ...extra } });
-  return { exportar, textoEscena };
+
+  // ---------- la otra forma de llevar una casa a WeedJS, para comparar la luz: un solo sprite con su mapa de alturas y su mapa de normales
+  // (WeedJS la ilumina por pixel con ellos) en vez de una decoración por cara. Las variantes nombradas (los prefabs del paquete: casa_125…)
+  // salen del mismo diseño, con la misma semilla (rumbo 0) y el mismo giro que sus caras (caras.js), con la luz plana de las caras (R3
+  // render con mapas), al mismo detalle (DET), en una hoja «casas_mapas» con sus mapas (_h, _n). El ancla de cada cuadro es el pie de la
+  // casa (el punto más al frente de sus cajas apoyadas: donde el paquete pone la entidad), en anclas.json: { nombre: [x, y] } (0..1).
+  // Lo que en el paquete va aparte (los accesorios, sin modo kit) acá va en el dibujo; las ventanas prendidas, no
+  async function casasConMapas(B, nombres, opts = {}) {
+    const DET = opts.detalle || 5 / 3, porId = new Map([...B.cat.values()].map(e => [e.id, e])), casas = [];
+    R3.setDetalle(DET);
+    try {
+      for (const nombre of nombres) {
+        const e = porId.get(+String(nombre).split("_").pop()); if (!e) throw new Error("no hay variante " + nombre);
+        const sc = Barrio.build3D({ ...e.spec, a: 0, ph: undefined }).sc;
+        const phi = e.spec.ph != null ? e.spec.ph * Math.PI / 180 : World.ANG[e.spec.a], c = Math.cos(phi), sn = Math.sin(phi);
+        const rot = (v) => [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]];
+        for (const F of sc.faces) { F.O = rot(F.O); F.E1 = rot(F.E1); F.E2 = rot(F.E2); F.n = rot(F.n); }
+        for (const cs of sc.casters) { cs.c = rot(cs.c); cs.ax = cs.ax.map(rot); }
+        let foot = [0, 0], fy = 1e9;
+        for (const cs of sc.casters) { if (cs.c[2] - cs.h[2] > .3) continue;
+          for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const q = [cs.c[0] + sx * cs.h[0] * cs.ax[0][0] + sy * cs.h[1] * cs.ax[1][0], cs.c[1] + sx * cs.h[0] * cs.ax[0][1] + sy * cs.h[1] * cs.ax[1][1]];
+            if (q[1] < fy - 1e-6) { fy = q[1]; foot = q; } } }
+        const R = sc.render({ mapas: true });
+        // el pie en el sprite: el origen de la casa (R.ax, R.ay) corrido lo que el pie está de él (a TD px por metro: R3.proj)
+        const p = R3.proj(foot[0], foot[1], 0, R3.TD);
+        casas.push({ nombre, R, pie: [R.ax + p[0], R.ay + p[1]] });
+      }
+    } finally { R3.setDetalle(1); }
+    // en una fila, con 2 px entre una y otra
+    let W = 0, H = 0; for (const k of casas) { k.x = W; W += k.R.canvas.width + 2; H = Math.max(H, k.R.canvas.height); }
+    const lienzos = ["canvas", "alto", "normal"].map(() => { const cv = document.createElement("canvas"); cv.width = Math.max(4, W); cv.height = Math.max(4, H); return cv; });
+    const frames = {}, anclas = {};
+    for (const k of casas) { const w = k.R.canvas.width, h = k.R.canvas.height;
+      ["canvas", "alto", "normal"].forEach((q, i) => lienzos[i].getContext("2d").drawImage(k.R[q], k.x, 0));
+      frames[k.nombre] = fr(k.x, 0, w, h); anclas[k.nombre] = [r4(k.pie[0] / w), r4(k.pie[1] / h)]; }
+    const png = async (cv) => new Uint8Array(await (await new Promise(ok => cv.toBlob(ok, "image/png"))).arrayBuffer());
+    const json = (o) => new TextEncoder().encode(JSON.stringify(o));
+    return [["casas_mapas.png", await png(lienzos[0])], ["casas_mapas_h.png", await png(lienzos[1])], ["casas_mapas_n.png", await png(lienzos[2])],
+      ["casas_mapas.json", json(hoja(frames, "casas_mapas.png", lienzos[0], { detalle: DET }))], ["anclas.json", json(anclas)]];
+  }
+  return { exportar, textoEscena, casasConMapas };
 })();
 
 // zip (los PNG, los .gz y los flowfields binarios ya vienen comprimidos: se guardan tal cual; lo demás, con deflate); CRC-32 estándar
