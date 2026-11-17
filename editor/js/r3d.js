@@ -270,7 +270,11 @@ const R3 = (() => {
       return fid;
     }
     // ---------- render
+    // opt.mapas: la casa como un solo sprite de WeedJS con mapas (para compararla con sus caras): cada cara con la luz plana de caras.js
+    // (L = .83, la oclusión del piso, sin sol, sin sombras ni oclusión de rincones: la luz la pone WeedJS), y además su mapa de alturas
+    // (alto: R·256 + G en 1/64 px del sprite) y su mapa de normales (normal: en el espacio de la cámara, verde para arriba, como OpenGL)
     render(opt = {}) {
+      const plano = !!opt.mapas;
       const faces = this.faces.filter(f => f.both || dot(f.n, VIEW) < -1e-4);
       for (const f of faces) if (f.both && dot(f.n, VIEW) >= 0) f.n = [-f.n[0], -f.n[1], -f.n[2]];
       let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
@@ -321,7 +325,7 @@ const R3 = (() => {
         const f_ = fi[k]; if (f_ < 0) continue;
         const f = faces[f_], n = f.n; fid[k] = f.fid;
         const P = [pos[k * 3] + n[0] * .02, pos[k * 3 + 1] + n[1] * .02, pos[k * 3 + 2] + n[2] * .02];
-        const ndl = Math.max(0, dot(n, SUN));
+        const ndl = plano ? 0 : Math.max(0, dot(n, SUN));
         let shadow = false;
         if (ndl > 0) { const a1 = dot(P, e1), a2 = dot(P, e2);
           for (const c of cs) { if (c.fid === f.fid || a1 < c.lo1 || a1 > c.hi1 || a2 < c.lo2 || a2 > c.hi2) continue;
@@ -332,7 +336,7 @@ const R3 = (() => {
             if (ok) { shadow = true; break; } } }
         const hz = 0.5 + 0.5 * n[2], z = P[2];
         let L = [0, 0, 0];
-        for (let j = 0; j < 3; j++) L[j] = LIGHT.amb * (SKY[j] * hz + BOUNCE[j] * (1 - hz)) + (shadow ? 0 : LIGHT.sun * ndl * SUNC[j]);
+        for (let j = 0; j < 3; j++) L[j] = plano ? L_PLANA : LIGHT.amb * (SKY[j] * hz + BOUNCE[j] * (1 - hz)) + (shadow ? 0 : LIGHT.sun * ndl * SUNC[j]);
         const ao = 1 - 0.2 * LIGHT.ao * Math.max(0, 1 - z / 0.7);
         for (let j = 0; j < 3; j++) out[k * 4 + j] = col[k * 3 + j] * L[j] * ao;
         out[k * 4 + 3] = 255;
@@ -344,7 +348,7 @@ const R3 = (() => {
         let o = 0; for (const [ox, oy] of OFF) { const xx = x + ox, yy = y + oy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
           const kk = yy * W + xx; if (fi[kk] >= 0 && zb[kk] < zb[k] - 0.25 && zb[kk] > zb[k] - 3) o++; }
         occ[k] = o; }
-      for (let k = 0; k < N; k++) if (fi[k] >= 0 && occ[k] > 0) { const f = 1 - Math.min(0.32 * LIGHT.ao, occ[k] * 0.055 * LIGHT.ao); out[k * 4] *= f; out[k * 4 + 1] *= f; out[k * 4 + 2] *= f * 1.02; }
+      if (!plano) for (let k = 0; k < N; k++) if (fi[k] >= 0 && occ[k] > 0) { const f = 1 - Math.min(0.32 * LIGHT.ao, occ[k] * 0.055 * LIGHT.ao); out[k * 4] *= f; out[k * 4 + 1] *= f; out[k * 4 + 2] *= f * 1.02; }
       // ---- realce de color (más saturación y contraste)
       for (let k = 0; k < N; k++) { if (fi[k] < 0) continue; const i = k * 4, l = 0.3 * out[i] + 0.59 * out[i + 1] + 0.11 * out[i + 2];
         for (let j = 0; j < 3; j++) out[i + j] = l + (out[i + j] - l) * LIGHT.sat; }
@@ -356,8 +360,10 @@ const R3 = (() => {
           const kk = yy * W + xx; if (fi[kk] >= 0 && fid[kk] !== fid[k] && zb[kk] - zb[k] > 0.3) { arista[k] = 1; break; } } }
       // ---- reducción 2x
       const w2 = W / SS, h2 = H / SS, img = new ImageData(w2, h2), oscurecer = new Uint8Array(w2 * h2);
+      const zM = plano ? new Float32Array(w2 * h2) : null, nM = plano ? new Float32Array(w2 * h2 * 3) : null, cub = plano ? new Uint8Array(w2 * h2) : null;
       for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { let r = 0, g = 0, b = 0, a = 0, ar = 0;
-        for (let yy = 0; yy < SS; yy++) for (let xx = 0; xx < SS; xx++) { const kk = (y * SS + yy) * W + x * SS + xx, i = kk * 4, al = out[i + 3] / 255; r += out[i] * al; g += out[i + 1] * al; b += out[i + 2] * al; a += al; ar |= arista[kk]; }
+        for (let yy = 0; yy < SS; yy++) for (let xx = 0; xx < SS; xx++) { const kk = (y * SS + yy) * W + x * SS + xx, i = kk * 4, al = out[i + 3] / 255; r += out[i] * al; g += out[i + 1] * al; b += out[i + 2] * al; a += al; ar |= arista[kk];
+          if (plano && fi[kk] >= 0) { const q = y * w2 + x, n = faces[fi[kk]].n; zM[q] += pos[kk * 3 + 2]; nM[q * 3] += n[0]; nM[q * 3 + 1] += n[1]; nM[q * 3 + 2] += n[2]; cub[q]++; } }
         const o = (y * w2 + x) * 4; oscurecer[y * w2 + x] = ar; if (a > 0) { img.data[o] = r / a; img.data[o + 1] = g / a; img.data[o + 2] = b / a; img.data[o + 3] = a / (SS * SS) * 255; } }
       // ---- contornos, como los de los árboles, los personajes LPC y los autos (contorno.js): las aristas, llevadas al oscuro de
       // su color (Contorno.fuerza), y la silueta, un anillo duro de TC px por fuera (TC = DET: el juego muestra las casas a 1/DET,
@@ -370,6 +376,7 @@ const R3 = (() => {
       }
       const canvas = document.createElement("canvas"); canvas.width = w2; canvas.height = h2; canvas.getContext("2d").putImageData(img, 0, 0);
       const res = { canvas, ax: -minx / SS, ay: -miny / SS };
+      if (plano) Object.assign(res, mapas(img, w2, h2, zM, nM, cub));
       if (opt.groundShadow) res.shadow = this.groundShadow();
       return res;
     }
@@ -393,6 +400,34 @@ const R3 = (() => {
       for (const p of polys) { g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x - minx, y - miny) : g.moveTo(x - minx, y - miny)); g.closePath(); g.fill(); }
       return { canvas: cv, ax: -minx, ay: -miny };
     }
+  }
+  // la luz plana de una cara en caras.js (su L): la que WeedJS lleva a 1 con el sol de frente
+  const L_PLANA = .83;
+  // los mapas de WeedJS de un sprite de R3 (render con opt.mapas): de cada pixel con color, su altura (la media de las muestras que lo cubren,
+  // en px del sprite: m · TD) y su normal (la suma de las de sus muestras, pasada al espacio de la cámara de WeedJS: x a la derecha, y
+  // arriba en la pantalla, z hacia quien mira; con el piso a SYN y las alturas a CZ, como makeShapes.mjs del motor). Lo que tiene color y
+  // ninguna muestra (el contorno de afuera, un pixel de borde) toma el de un vecino que sí, de a un anillo por vez
+  function mapas(img, w, h, zM, nM, cub) {
+    const z = new Float32Array(w * h), nx = new Float32Array(w * h), ny = new Float32Array(w * h), nz = new Float32Array(w * h), listo = new Uint8Array(w * h);
+    for (let q = 0; q < w * h; q++) { if (!cub[q]) continue;
+      const ax = nM[q * 3], ay = nM[q * 3 + 1], az = nM[q * 3 + 2];
+      // del mundo del editor (x este, y norte, z arriba) a la cámara de WeedJS
+      const cx = ax, cy = ay * SYN + az * CZ, cz = -ay * CZ + az * SYN, l = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1;
+      z[q] = zM[q] / cub[q] * TD; nx[q] = cx / l; ny[q] = cy / l; nz[q] = cz / l; listo[q] = 1; }
+    for (let anillo = 0; anillo < 4; anillo++) { const nuevos = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = y * w + x; if (listo[q] || !img.data[q * 4 + 3]) continue;
+        let b = -1; for (const [ox, oy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const xx = x + ox, yy = y + oy;
+          if (xx >= 0 && yy >= 0 && xx < w && yy < h && listo[yy * w + xx] === 1) { b = yy * w + xx; break; } }
+        if (b >= 0) nuevos.push([q, b]); }
+      for (const [q, b] of nuevos) { z[q] = z[b]; nx[q] = nx[b]; ny[q] = ny[b]; nz[q] = nz[b]; listo[q] = 2; }
+      for (const [q] of nuevos) listo[q] = 1;
+      if (!nuevos.length) break; }
+    const alto = new ImageData(w, h), normal = new ImageData(w, h);
+    for (let q = 0; q < w * h; q++) { if (!listo[q]) continue; const v = Math.max(0, Math.min(65535, Math.round(z[q] * 64))), i = q * 4;
+      alto.data[i] = v >> 8; alto.data[i + 1] = v & 255; alto.data[i + 3] = 255;
+      normal.data[i] = Math.round((nx[q] + 1) * 127.5); normal.data[i + 1] = Math.round((ny[q] + 1) * 127.5); normal.data[i + 2] = Math.round((nz[q] + 1) * 127.5); normal.data[i + 3] = 255; }
+    const lienzo = (d) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").putImageData(d, 0, 0); return c; };
+    return { alto: lienzo(alto), normal: lienzo(normal) };
   }
   function hull(P) { const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = []; for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
