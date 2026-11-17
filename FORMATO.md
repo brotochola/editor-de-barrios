@@ -33,7 +33,7 @@ el archivo.
 | `editor`, `fecha`, `seed`, `knobs`, `lugar` | quién lo armó, cuándo, con qué semilla y knobs, y el barrio real (si es uno) |
 | `MW`, `MH`, `MG` | el mapa en m (con su margen `MG` de cada lado) |
 | `WW`, `WH` | el mundo de WeedJS en px |
-| `SF`, `K`, `SYN`, `CZ` | la proyección: x de pantalla = (x + K·y)·SF; y de pantalla = (MH − y)·SYN·SF − z·CZ·SF (x, y, z en m). Hoy la del arte estándar de WeedJS: K = 0, SYN = 0,736, CZ = 0,752 |
+| `SF`, `K`, `SYN`, `CZ` | la proyección: x de pantalla = (x + K·y)·SF; y de pantalla = (MH − y)·SYN·SF − z·CZ·SF (x, y, z en m). Hoy la oblicua a 30° sin corrimiento: K = 0, SYN = 0,5, CZ = cos 30° |
 | `PXM` | px de mundo por metro para lo redondo que choca (SF · (1 + SYN) / 2) |
 | `escena` | el nombre del archivo de escena |
 | `hojas`, `hojasCaras`, `hojasVentanas` | las hojas de `img/` (sin extensión), y cuántas son de caras y de ventanas |
@@ -130,7 +130,7 @@ El exportador las pone; el demo no convierte nada.
   "export": "BuenosAiresScene",
   "prefabs": {
     "casa_123": {"class":"Casa","config":{"k":"house","col":[[-119.3,-47.5],[33.1,-135.5],[103.8,-132.1],[0,0]],"sp":[-119.3,-47.5,0,33.1,-135.5,41.4]},"decorations":[{"class":"Cara","textures":["caras0_m12_0_0","_white"],"frame":[0,1],"x":[-76.21,34.5],"y":[-51.1,-20.3],"scaleX":[0.4625,5.2032],"scaleY":[0.3228,0.0673],"skewX":[-1.3072,0],"tint":[11119017,6040601],"sortOffsetY":[124.15,94.79],"innerZ":[0,7],"faceNormalX":[0,0.71],"faceNormalY":[1,0.71],"faceNormalZ":[0,0],"faceHeight":[27,30.6]},{"class":"Ventana","textures":["ventanas_v3_0_0"],"x":[12.8],"y":[-44.9],"scaleX":[0.6],"scaleY":[0.6],"sortOffsetY":[17.81],"innerZ":[3],"faceNormalX":[0],"faceNormalY":[1],"faceNormalZ":[0],"faceHeight":[25.2]}]},
-    "arbol_fresno_1": {"class":"Arbol","config":{"tronco":"arboles_tronco","troncoAncla":[0.5,0.89],"troncoEscala":[0.626,0.379],"sil":"arboles_fresno_1_sil","silAncla":[0.53,0.96],"silEscala":[2.4,2.4],"alto":178.2,"r":4.4},"decorations":[{"class":"Rama","attached":true,"textures":["arboles_fresno_r2"],"x":[0],"y":[-43.4],"scaleX":[0.52],"scaleY":[0.52],"rotation":[0.51],"anchorX":[0.47],"anchorY":[0.98],"innerZ":[1],"sortOffsetY":[37.1],"sway":[1],"swayAmplitude":[0.012],"swayFrequency":[0.53]}]}
+    "arbol_fresno_1": {"class":"Arbol","config":{"tronco":"arboles_tronco","troncoAncla":[0.5,0.89],"troncoEscala":[0.626,0.379],"sil":"arboles_fresno_1_sil","silAncla":[0.53,0.96],"silEscala":[2.4,2.4],"alto":178.2,"r":3.8},"decorations":[{"class":"Rama","attached":true,"textures":["arboles_fresno_r2"],"x":[0],"y":[-43.4],"scaleX":[0.52],"scaleY":[0.52],"rotation":[0.51],"anchorX":[0.47],"anchorY":[0.98],"innerZ":[1],"sortOffsetY":[25.2],"sway":[1],"swayAmplitude":[0.012],"swayFrequency":[0.53]}]}
   },
   "entities": [
     {"name":"Casa1","x":14416.92,"y":5751.31,"prefab":"casa_123","decorations":[{"class":"Grafiti","textures":["grafitis_gr_big_3_t2"],"x":[12.5],"y":[-30],"scaleX":[0.35],"scaleY":[0.52],"tint":[13948116],"sortOffsetY":[4.93],"innerZ":[5],"faceNormalX":[0],"faceNormalY":[1],"faceNormalZ":[0],"faceHeight":[20],"alpha":[0.8]}]},

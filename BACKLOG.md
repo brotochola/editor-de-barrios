@@ -234,8 +234,8 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
 - [ ] **Caras tapadas del todo** — pendiente (17/11). Una cara que otra de la misma casa tapa entera (la losa de la planta baja debajo de
   un techo a dos aguas) se exporta igual: en el demo la tapa la profundidad de su plano, pero es una decoración más y su relleno. Sacarla
   al hornear (en la vista de cada variante, lo que queda detrás de otras caras de la casa en todos sus pixeles).
-- [ ] **Los barrios reales con la proyección nueva** — pendiente (17/11). `real_parquechas.js` y `real_carabobo.js` se armaron
-  (`osm_real.py`) con las calles encajadas en los 48 rumbos de la cámara oblicua de 30°; con la del arte estándar (K = 0) las casas
+- [ ] **Los barrios reales sin corrimiento** — pendiente (17/11). `real_parquechas.js` y `real_carabobo.js` se armaron
+  (`osm_real.py`) con las calles encajadas en los 48 rumbos de la cámara con corrimiento (K = 0,16); sin corrimiento (K = 0) las casas
   toman el rumbo nuevo más cercano y pueden quedar algunos grados torcidas respecto de su calle. Rehacerlos pide Python y los datos de
   la Ciudad (red vial y arbolado, que no se guardan acá).
 - [ ] **Vidrieras de los locales prendidas** — pendiente (17/11). Las ventanas prendidas salen de las ventanas y del vidrio pintado

@@ -120,7 +120,7 @@ de cada uno están en `barrios/`.
 - **Rehacerlos:** `editor/recursos/osm_carabobo.json` y `osm_parquechas.json` son los datos en el formato de OSM;
   `python3 herramientas/osm_real.py --barrio <barrio>` escribe `editor/recursos/real_<barrio>.js` (Parque Chas sale de los datos
   abiertos de la Ciudad: `herramientas/gcba_osm.py`, con la red vial y el arbolado, que no se guardan acá). Los `real_*.js` de hoy
-  se armaron con la proyección oblicua de 30°: sus calles siguen los rumbos de esa cámara.
+  se armaron con el corrimiento de antes (K = 0,16): sus calles siguen los rumbos de esa cámara.
 
 ## Objetos (`arte/objetos`)
 
