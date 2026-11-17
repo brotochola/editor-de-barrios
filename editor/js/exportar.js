@@ -215,7 +215,8 @@ const Exportar = (() => {
       const cv = document.createElement("canvas"); cv.width = 2048; cv.height = Math.max(4, y + rowH); const g = cv.getContext("2d"), frames = {};
       items.forEach((it, i) => { const [px, py] = pos[i]; g.drawImage(it.p.canvas, px, py); frames[it.nm] = fr(px, py, it.p.w, it.p.h); });
       archivos.push(["img/arboles.png", await png(cv)], ["img/arboles.json", json(hoja(frames, "arboles.png", cv))]); hojas.push("arboles"); }
-    // un prefab por tipo de árbol, y otro en espejo si algún árbol de ese tipo va en espejo: el tronco es el dibujo de la entidad y cada
+    // un prefab por tipo de árbol, y otro en espejo (config.fl: 1, todo ya dado vuelta) si algún árbol de ese tipo va en espejo: el tronco
+    // (config.trunk, con su ancla y su escala) es el dibujo de la entidad, la silueta (config.sil) su sombra, y cada
     // rama una decoración colgada (attached), anclada en su base, girada, en espejo y estirada, que se mece. El orden dentro del árbol
     // (innerZ): las ramas de atrás antes que el tronco (negativas), las de adelante después
     const arbolPrefab = (t, esp) => { const nombre = "arbol_" + t + (esp ? "_espejo" : ""); if (prefabs[nombre]) return nombre;
@@ -223,11 +224,11 @@ const Exportar = (() => {
       const ramas = new Registro("Rama", { attached: true }), az = R3.rng([...t].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), 0x811c9dc5) >>> 0);
       for (const p of R.piezas) { const cuadro = "arboles_" + p.nombre;
         // el tronco común, estirado a este árbol (la entidad lo dibuja)
-        if (p.z === 0) { Object.assign(config, { tronco: cuadro, troncoAncla: [r2(fl > 0 ? p.ax : 1 - p.ax), r2(p.ay)], troncoEscala: [r3(E * fl * p.sx), r3(E * p.sy)] }); continue; }
+        if (p.z === 0) { Object.assign(config, { trunk: cuadro, trunkAnchor: [r2(fl > 0 ? p.ax : 1 - p.ax), r2(p.ay)], trunkScale: [r3(E * fl * p.sx), r3(E * p.sy)] }); continue; }
         ramas.agregar(cuadro, { x: r1(p.dx * E * fl), y: r1(p.dy * E), scaleX: r3(E * fl * p.sx), scaleY: r3(E * p.sy), rotation: r3(p.rot * fl), anchorX: r2(p.ax), anchorY: r2(p.ay),
           innerZ: p.z, sortOffsetY: p.z > 0 ? r1(COPA_ADELANTE) : 0, sway: p.sway ? 1 : 0, swayAmplitude: r3(.01 + az() * .01), swayFrequency: r3(.4 + az() * .3) }); }
-      if (S) Object.assign(config, { sil: "arboles_" + base(t) + "_sil", silAncla: [r4(S.ax), r4(S.ay)], silEscala: [r3(E / SIL * fl), r3(E / SIL)] });
-      config.alto = r1(R.h * E); config.r = r1(.28 * PXM);
+      if (S) Object.assign(config, { sil: "arboles_" + base(t) + "_sil", silAnchor: [r4(S.ax), r4(S.ay)], silScale: [r3(E / SIL * fl), r3(E / SIL)] });
+      config.height = r1(R.h * E); config.r = r1(.28 * PXM); if (esp) config.fl = 1;
       prefabs[nombre] = { class: "Arbol", config, decorations: [ramas.salida({ sortOffsetY: 0 })].filter(Boolean) };
       return nombre; };
     let nPiezasArboles = 0;
@@ -288,10 +289,17 @@ const Exportar = (() => {
       // la planta de una maceta armada va subida sobre la tierra: o, en px de mundo (e.o viene en texeles del dibujo)
       const hd = F[f] && F[f].hd; if (!hd || !hd.hoja) throw new Error("objeto sin hoja (img/objetos): " + f);
       return { f, x, y, fl: !!fl, solido: r1(e.cr * PXM) > 0, e: hd.e || 1, ...(e.cruce && e.cruce._cid >= 0 ? { cr: e.cruce._cid, ej: e.eje } : {}), ...(e.o ? { o: r1(e.o * F[e.f].hd.e) } : {}) }; });
-    const deco = new Registro("Prop"); let nPropsSolidos = 0;
+    // clases que dicen qué son: un semáforo (u_semaforo) es Semaforo, con su cruce y cuál de sus dos calles muestra; una fuente (un objeto con
+    // pico: chorro en el catálogo, como z_fuente01) es Fuente; lo demás que choca, Prop. Semáforos y fuentes van siempre como entidades
+    const deco = new Registro("Prop"); let nPropsSolidos = 0, nSemaforos = 0, nFuentes = 0;
     for (const p of props) {
+      const fl = p.fl ? { fl: 1 } : {};
+      if (p.f === "u_semaforo") { nSemaforos++;
+        entidades.push({ name: "Semaforo" + nSemaforos, class: "Semaforo", x: r1(p.x), y: r1(p.y), config: { ...(p.cr != null ? { cr: p.cr, ej: p.ej } : {}), ...fl } }); continue; }
+      if (F[p.f].hd.chorro) { nFuentes++;
+        entidades.push({ name: "Fuente" + nFuentes, class: "Fuente", x: r1(p.x), y: r1(p.y), config: { f: p.f, ...fl } }); continue; }
       if (p.solido) { nPropsSolidos++;
-        entidades.push({ name: "Prop" + nPropsSolidos, class: "Prop", x: r1(p.x), y: r1(p.y), config: { f: p.f, ...(p.fl ? { fl: 1 } : {}), ...(p.cr != null ? { cr: p.cr, ej: p.ej } : {}), ...(p.o ? { o: p.o } : {}) } });
+        entidades.push({ name: "Prop" + nPropsSolidos, class: "Prop", x: r1(p.x), y: r1(p.y), config: { f: p.f, ...fl, ...(p.o ? { o: p.o } : {}) } });
         continue; }
       // la planta de una maceta se dibuja subida, sobre la tierra, y se ordena justo delante de la maceta
       const o = p.o || 0;
@@ -431,7 +439,7 @@ const Exportar = (() => {
       // (skew: 1 siempre: las casas van por caras)
       skew: 1,
       // cuántos de cada cosa (para dimensionar los pools): entidades, prefabs y las decoraciones que pone la escena al cargar
-      nCasas, nPrefabsCasas, nTiles, nVentanas, nGrafitis, nSombraPts, nArboles, nPrefabsArboles, nPiezasArboles, nProps: props.length, nPropsSolidos, nPropsDeco,
+      nCasas, nPrefabsCasas, nTiles, nVentanas, nGrafitis, nSombraPts, nArboles, nPrefabsArboles, nPiezasArboles, nProps: props.length, nPropsSolidos, nSemaforos, nFuentes, nPropsDeco,
       // (los que circulan y las chatarras: la escena da a cada clase de auto su pool justo; WeedJS no pasa de 65 535 entidades)
       // (y los patrulleros: cada uno lleva dos luces más, las de su baliza)
       nAutos: autos.length, nAutosM: autos.filter(a => a.moving && a.color !== "burnt").length, nChatarras: autos.filter(a => a.color === "burnt").length, nPoli: autos.filter(a => a.color === "poli").length,

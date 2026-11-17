@@ -44,7 +44,7 @@ el archivo.
 | `inicio` | dónde arranca la cámara (px) |
 | `nCasas`, `nPrefabsCasas`, `nTiles`, `nVentanas`, `nGrafitis`, `nSombraPts` | casas (entidades), sus prefabs, las piezas de sus caras y accesorios que se ponen (por casa), sus ventanas prendidas, sus grafitis, los puntos de sus sombras |
 | `nArboles`, `nPrefabsArboles`, `nPiezasArboles` | árboles, sus prefabs, sus ramas colgadas (por árbol) |
-| `nProps`, `nPropsSolidos`, `nPropsDeco` | objetos sueltos: todos, los que chocan (entidades) y los demás (decoraciones) |
+| `nProps`, `nPropsSolidos`, `nSemaforos`, `nFuentes`, `nPropsDeco` | objetos sueltos: todos, los que chocan (entidades `Prop`), los semáforos y las fuentes (entidades `Semaforo` y `Fuente`) y los demás (decoraciones) |
 | `nAutos`, `nAutosM`, `nChatarras`, `nPoli` | lugares de autos: todos, los que circulan, las chatarras, los patrulleros |
 | `nCables`, `nLineas` | tramos de cable y líneas pintadas |
 | `nDecoraciones`, `nEntidades` | todas las decoraciones que pone la escena al cargar, y todas las entidades del archivo |
@@ -76,7 +76,7 @@ líneas propias.
 | Prefab | Clase | config | Decoraciones |
 | --- | --- | --- | --- |
 | `casa_<n>`, `esquina_<n>`, `chas_<n>`, `tapial_<n>`, `medianera_<n>`, `poste_<n>`: cada variante del catálogo (un diseño en un rumbo) | `Casa` | `k`: qué es (`house`, `esquina`, `chas`, `tapial`, `poste`); `col`: el colisionador, un polígono `[[x, y], …]` de hasta 8 vértices (px respecto del pie); `r`: si no hay polígono, un círculo (px); `sp`: la sombra, puntos `[x, y, z, …]` para `VolumeShadowCaster.setHull` con `floorScaleY: 1` (x, y en px respecto del pie; z, la altura en px de pantalla); `l`: 1 si es un poste con lámpara | `Cara`, `Accesorio`, `Ventana` |
-| `arbol_<tipo>`, `arbol_<tipo>_espejo`: cada tipo de árbol, y en espejo si algún árbol lo usa así | `Arbol` | `tronco`, `troncoAncla`, `troncoEscala`: el dibujo de la entidad; `sil`, `silAncla`, `silEscala`: la silueta para la sombra; `alto` (px); `r`: el radio del colisionador (px) | `Rama` (`attached`) |
+| `arbol_<tipo>`, `arbol_<tipo>_espejo`: cada tipo de árbol, y en espejo si algún árbol lo usa así | `Arbol` | `trunk`, `trunkAnchor`, `trunkScale`: el dibujo de la entidad (el tronco); `sil`, `silAnchor`, `silScale`: la silueta para la sombra; `height` (px); `r`: el radio del colisionador (px); `fl`: 1 en el prefab en espejo (sus escalas, anclas, lugares y giros ya van dados vuelta) | `Rama` (`attached`) |
 
 ### Entidades
 
@@ -84,7 +84,9 @@ líneas propias.
 | --- | --- | --- |
 | `Casa` (de su prefab) | `Casa<n>` | `x`, `y`: el pie de la casa (el punto más al frente de sus cajas apoyadas); `prefab`; `config` sólo con lo que difiere del prefab (`k`, o el `col` del lote si sus cajas no dan uno); `decorations`: sus grafitis (`Grafiti`) |
 | `Arbol` (de su prefab) | `Arbol<n>` | `x`, `y`: el pie del tronco; `prefab` |
-| `Prop` | `Prop<n>` | un objeto suelto que choca (farol, semáforo, banco, tacho…): `config` `{ f, fl, cr, ej, o }`: `f` su nombre estándar; `fl` 1 si va en espejo; `cr` el cruce de un semáforo (índice en `META.transito.cruces`) y `ej` cuál de sus dos calles muestra (0 o 1); `o` cuánto va subida una planta sobre su maceta (px) |
+| `Prop` | `Prop<n>` | un objeto suelto que choca (farol, banco, tacho, barril…): `config` `{ f, fl, o }`: `f` su nombre estándar; `fl` 1 si va en espejo; `o` cuánto va subida una planta sobre su maceta (px) |
+| `Semaforo` | `Semaforo<n>` | un semáforo (el objeto `u_semaforo`): `config` `{ cr, ej, fl }`: `cr` su cruce (índice en `META.transito.cruces`) y `ej` cuál de sus dos calles muestra (0 o 1), si tiene cruce; `fl` 1 si va en espejo |
+| `Fuente` | `Fuente<n>` | una fuente (un objeto con pico: `chorro` en el catálogo, como `z_fuente01`): `config` `{ f, fl }` |
 | `LugarAuto` | `LugarAuto<n>` | `rotation`: el rumbo en pantalla (rad); `config` `{ color, moving, poli, burnt }`: el color del editor (`red`, `white`, `black`, `blue`, `yellow`), si circula, y `poli: true` (patrullero) o `burnt: true` (chatarra) en vez del color. El modelo lo elige el demo |
 
 ### Clases de decoraciones
@@ -130,12 +132,14 @@ El exportador las pone; el demo no convierte nada.
   "export": "BuenosAiresScene",
   "prefabs": {
     "casa_123": {"class":"Casa","config":{"k":"house","col":[[-119.3,-47.5],[33.1,-135.5],[103.8,-132.1],[0,0]],"sp":[-119.3,-47.5,0,33.1,-135.5,41.4]},"decorations":[{"class":"Cara","textures":["caras0_m12_0_0","_white"],"frame":[0,1],"x":[-76.21,34.5],"y":[-51.1,-20.3],"scaleX":[0.4625,5.2032],"scaleY":[0.3228,0.0673],"skewX":[-1.3072,0],"tint":[11119017,6040601],"sortOffsetY":[124.15,94.79],"innerZ":[0,7],"faceNormalX":[0,0.71],"faceNormalY":[1,0.71],"faceNormalZ":[0,0],"faceHeight":[27,30.6]},{"class":"Ventana","textures":["ventanas_v3_0_0"],"x":[12.8],"y":[-44.9],"scaleX":[0.6],"scaleY":[0.6],"sortOffsetY":[17.81],"innerZ":[3],"faceNormalX":[0],"faceNormalY":[1],"faceNormalZ":[0],"faceHeight":[25.2]}]},
-    "arbol_fresno_1": {"class":"Arbol","config":{"tronco":"arboles_tronco","troncoAncla":[0.5,0.89],"troncoEscala":[0.626,0.379],"sil":"arboles_fresno_1_sil","silAncla":[0.53,0.96],"silEscala":[2.4,2.4],"alto":178.2,"r":3.8},"decorations":[{"class":"Rama","attached":true,"textures":["arboles_fresno_r2"],"x":[0],"y":[-43.4],"scaleX":[0.52],"scaleY":[0.52],"rotation":[0.51],"anchorX":[0.47],"anchorY":[0.98],"innerZ":[1],"sortOffsetY":[25.2],"sway":[1],"swayAmplitude":[0.012],"swayFrequency":[0.53]}]}
+    "arbol_fresno_1": {"class":"Arbol","config":{"trunk":"arboles_tronco","trunkAnchor":[0.5,0.89],"trunkScale":[0.626,0.379],"sil":"arboles_fresno_1_sil","silAnchor":[0.53,0.96],"silScale":[2.4,2.4],"height":178.2,"r":3.8},"decorations":[{"class":"Rama","attached":true,"textures":["arboles_fresno_r2"],"x":[0],"y":[-43.4],"scaleX":[0.52],"scaleY":[0.52],"rotation":[0.51],"anchorX":[0.47],"anchorY":[0.98],"innerZ":[1],"sortOffsetY":[25.2],"sway":[1],"swayAmplitude":[0.012],"swayFrequency":[0.53]}]}
   },
   "entities": [
     {"name":"Casa1","x":14416.92,"y":5751.31,"prefab":"casa_123","decorations":[{"class":"Grafiti","textures":["grafitis_gr_big_3_t2"],"x":[12.5],"y":[-30],"scaleX":[0.35],"scaleY":[0.52],"tint":[13948116],"sortOffsetY":[4.93],"innerZ":[5],"faceNormalX":[0],"faceNormalY":[1],"faceNormalZ":[0],"faceHeight":[20],"alpha":[0.8]}]},
     {"name":"Arbol1","x":14131,"y":3774.3,"prefab":"arbol_fresno_1"},
     {"name":"Prop1","class":"Prop","x":14200.2,"y":3801.5,"config":{"f":"u_farol_hierro"}},
+    {"name":"Semaforo1","class":"Semaforo","x":15020.4,"y":4410.8,"config":{"cr":12,"ej":0}},
+    {"name":"Fuente1","class":"Fuente","x":13608.4,"y":5373.7,"config":{"f":"z_fuente01"}},
     {"name":"LugarAuto1","class":"LugarAuto","x":19637.6,"y":6151.2,"rotation":2.39,"config":{"color":"blue","moving":true}}
   ],
   "decorations": [
