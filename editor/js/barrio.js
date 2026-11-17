@@ -187,8 +187,8 @@ const Barrio = (() => {
 
     // ---- el borde del área jugable: sin paredón (el dueño, 13/11: «quitá los paredones de alrededor, y simplemente no permitimos que
     // salgan, mágicamente»). Afuera el mundo sigue igual (casas, veredas, calles), sin gente ni autos andando ni yuyos: la gente no
-    // camina afuera (su flowfield no tiene costo ahí), los autos dan la vuelta antes del borde (el de las calles) y el tuyo no lo cruza
-    // (conurbanoScene.js: AutoJugador). Los lotes que cruzan el borde se arman como los demás
+    // camina afuera (su flowfield no tiene costo ahí) y los autos dan la vuelta antes del borde (el de las calles). Los lotes que cruzan
+    // el borde se arman como los demás
 
     // ---- las esquinas de la fuente (Parque Chas): el edificio copiado a mano, con la planta del lote; el café saca sus mesas
     function esquinaChas(lot) {

@@ -18,8 +18,8 @@ El camino de un barrio real:
    les pone ancho, vereda y material; `classify` dice si un punto es calzada, vereda o nada. Los lotes se ponen recorriendo
    los dos lados de cada calle, con el fondo hasta la mitad de la manzana (un rayo hasta la calle de enfrente), y las
    ochavas, en los cruces casi en escuadra.
-4. 📦 Exportar, o `herramientas/reexportar.js <barrio>` → `<barrio>/` (`mundo.json`, `piso.bin`, `ff_*.bin`, `transito.bin`,
-   `meta.json`); `herramientas/barrios.js` → `barrios.js`, que la escena lee para elegir con `?barrio=`.
+4. 📦 Exportar, o `herramientas/reexportar.js <barrio> --sal <carpeta>` → el paquete del barrio (`FORMATO.md`:
+   `<barrio>.scene.json`, `meta.js`, `img/`, `piso.bin.gz`, `transito.bin.gz`, `ff_*.bin`), que lee el demo de WeedJS.
 
 `real_parquechas.js` trae `segs` (tramos rectos: `[ax, ay, bx, by, tipo, nombre, medio ancho, medio cantero, banderas]`, en
 metros), `parques`, `rotondas`, `esquinas`, `arboles`, `pois` y `estilo`. **Las manzanas no se guardan en ningún lado:**
@@ -47,7 +47,7 @@ Lo que ya existe y se reusa:
 - El inspector (`inspectAt`, `hover` en `main.js`): ya pasa de pantalla a mundo con la cámara girada.
 
 Lo que hoy está fijo para dos barrios: la lista `["", "carabobo", "parquechas"]` en `World.generate`, la perilla `real`
-(de 0 a 2) en `config.js`, las carpetas de `herramientas/barrios.js` y los nombres que acepta `herramientas/reexportar.js`.
+(de 0 a 2) en `config.js` y las recetas de `barrios/` (semilla y knobs) que lee `herramientas/reexportar.js`.
 
 ## Formato: el barrio como grafo
 
@@ -87,8 +87,8 @@ Cada etapa se cierra con su prueba antes de pasar a la siguiente.
 - Medir cuánto tarda `build()` (en `main.js`) con Parque Chas y con Carabobo. Eso dice si alcanza con regenerar todo al
   soltar el mouse o si la vista rápida (etapa 2) tiene que estar desde el principio.
 - Sacar las listas fijas: los barrios salen de lo que está cargado (`REALES` y los `barrio_*.json`). La perilla `real` sigue
-  siendo un número (1 Carabobo, 2 Parque Chas, los nuevos después), así los `meta.json` de hoy siguen valiendo.
-  `herramientas/barrios.js` y `herramientas/reexportar.js` leen las carpetas que haya.
+  siendo un número (1 Carabobo, 2 Parque Chas, los nuevos después), así las recetas de hoy (`barrios/*.json`) siguen
+  valiendo. `herramientas/reexportar.js` lee las recetas que haya.
 - **Hecho cuando** `reexportar.js parquechas --sal …` y `reexportar.js carabobo --sal …` dan los mismos archivos antes y
   después del cambio (la comparación que `reexportar.js` ya hace, sin la fecha de `meta`).
 
@@ -113,10 +113,10 @@ Cada etapa se cierra con su prueba antes de pasar a la siguiente.
   por nombre), ancho, cantero central, tierra, bulevar. Elegir un nombre selecciona la calle entera.
 - Vista rápida, sin casas: esquinas, ejes, calzada y vereda con su ancho de verdad, y las cuadras torcidas en rojo. Se
   redibuja sola; el barrio entero se regenera con el botón «Generar» (o al soltar, si la etapa 0 dice que alcanza).
-- Barrio nuevo: tamaño (`PW`, `PH`), estilo de base (copiado del de Parque Chas o del de Carabobo) y dónde arranca el juego
+- Barrio nuevo: tamaño (`PW`, `PH`), estilo de base (copiado del de Parque Chas o del de Carabobo) y dónde arranca la cámara
   (`inicio`).
 - **Hecho cuando** se dibuja un barrio de cero (un par de cuadrículas giradas y una diagonal), se guarda, se vuelve a abrir
-  igual, se exporta y el juego lo carga con `?barrio=`.
+  igual, se exporta y el demo de WeedJS lo carga.
 
 ### 3. Encaje a los 48 rumbos al cerrar vueltas
 
@@ -167,7 +167,7 @@ mueve el resto del barrio.
 - **Esquinas.** Las ochavas van sólo en cruces casi en escuadra (de 78° a 102°); de 25° a 78° y de 102° a 155°, las casas de
   esquina con forma (`Houses.chas`). En un cruce más cerrado no entra ninguna de las dos: avisarlo en la vista rápida.
 - **Bordes.** Las calles que salen del mapa siguen hasta el margen (`MG`, la ciudad del otro lado del paredón).
-- **El juego no se entera.** El editor exporta el mismo formato; la escena ya elige cualquier barrio que esté en `barrios.js`.
+- **El demo no se entera.** El editor exporta el mismo paquete (`FORMATO.md`), sea cual sea el barrio.
 
 ## A charlar
 

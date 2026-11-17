@@ -577,7 +577,7 @@
   const regen = () => { SEED = (Math.random() * 1e9) | 0; build(); center(); };
   $("bR").onclick = regen; $("bP").onclick = () => setZoom(zin()); $("bM").onclick = () => setZoom(zout());
   $("bX").onclick = () => Explorer.open(); $("bT").onclick = () => Atlas.toggle(); $("bV").onclick = startDriving;
-  // exportar el barrio que se ve, para Conurbano-weed
+  // exportar el barrio que se ve: el paquete para el demo de WeedJS (FORMATO.md)
   $("bExp").onclick = async () => {
     const b = $("bExp"); if (b.disabled || !lastB) return; b.disabled = true; const L = $("load"); L.style.display = "block";
     try { const r = await Exportar.exportar(lastB, atlasImg, F, (m) => { L.textContent = "exportando: " + m; });
