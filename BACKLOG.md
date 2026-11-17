@@ -1,10 +1,11 @@
 # Backlog
 
-Lo que falta hacer en el juego y en el editor, en el orden en que llegó. Cuando algo se termina, se marca con su commit; lo
-que es del motor (WeedJS) se anota acá y se pide en su repo, no se cambia desde acá.
+Lo que falta hacer en el Editor de Barrios, en el orden en que llegó. Cuando algo se termina, se marca con su commit. Lo que es del
+motor o del demo (`demos/buenosAiresScene`: la gente, los autos, las luces, cómo se dibuja el paquete) va al registro de WeedJS
+(`docs/internal/hypotheses.json`), no acá: los pedidos del juego de antes se mudaron ahí el 17/11.
 
 Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (hay que decidir antes de hacerlo), **motor**
-(necesita algo de WeedJS).
+(necesita algo de WeedJS: se pide en su registro).
 
 ## Objetos y casas
 
@@ -25,6 +26,8 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
     Ahora van en columnas donde cambia 8 px como mucho; cada textura se corta una sola vez.
   - En Parque Chas, las piezas bajas de pared ordenadas más de 8 px por delante de su pie bajaron del 23 % al 2,4 %.
     Las piezas de casas pasaron de 223 089 a 276 605 (+24 %), y el atlas de 33,0 a 34,9 MB (7068 × 4094).
+  - Desde 3fabb74 (17/11) las paredes van enteras y sin y de orden subida: lo resuelve la profundidad del plano de cada cara en
+    WeedJS (DX-FACEDEPTH).
 - [ ] **Tanques de agua** — hecho (f00925d). Estaban en todas las casas, todos iguales: ahora en una de cada seis.
 - [ ] **Casas de esquina con la forma de la esquina** — hecho (2bfae69). En las esquinas que no son en escuadra (entre 25°
   y 78°, o entre 102° y 155°) va una casa como las de la rotonda (`Houses.chas`): ochava de 2,8 m, frentes de 10 m y el fondo
@@ -77,15 +80,7 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
   sin rumbo ni fondo. Pares de vecinas iguales: Parque Chas 154 → 0, Carabobo 4 920 → 6; caras de Carabobo 3,74 → 4,45 MB.
 - [ ] **Gente detrás de una pared** — hecho (c7d0128; el dueño, 13/11). La tapaba un cartel pegado: una pieza de pared iba con la
   clave de la columna más baja que tapa, y en una pared en diagonal su punta alta quedaba delante de la gente. Ahora va en tiras de
-  8 texeles, cada una con su clave.
-- [ ] **La fuente tira agua** — hecho (cc6f691). Un chorro de gotas que sube de 0,8 a 1,15 m sobre el pico y cae en la taza de
-  arriba, con gravedad de verdad (45 gotas por segundo, sin importar los fps). Partículas de GPU (`ParticleEmitter.emitGpu`, capa
-  `agua`) que tira una entidad `Chorro` por fuente. El editor dice de dónde sale y adónde cae (`chorro` en `objetos.js`,
-  `META.fuentes`), así sirve para cualquier dibujo de fuente. Las de las plazas también tiran.
-- [ ] **Partículas de GPU entre las entidades** — motor. Con `sortWithEntities: true` la capa del agua no dibujaba nada (ni lo que
-  queda por encima de la fuente); sin eso, sí (bundle fa59073a, Chromium sin placa). Hoy el agua va encima de las entidades: el
-  chorro está a más de 3 m y lo que pasa por delante no llega a taparlo, pero un árbol delante de la fuente de una plaza no
-  taparía las gotas. Pedirlo en WeedJS con una escena chica que lo muestre.
+  8 texeles, cada una con su clave. (Desde 3fabb74, cada pieza va entera, en el plano de su pared: la profundidad del plano.)
 
 ## Piso
 
@@ -119,40 +114,6 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
   cortan en tramos) ni dejan pasillos de menos de 90 cm junto a la casa. Las casas siguen al rumbo de auto más cercano: en un lote
   que no está en uno de esos rumbos, la casa queda girada hasta 3,75° respecto del lote.
 
-## Luces
-
-- [ ] **Faros de los autos** — hecho (f00925d). La luz sale del frente del auto, no 18 px más adelante (la sombra de
-  un árbol al costado caía hacia atrás), y el auto ya no lleva destellos.
-- [ ] **Brillos ordenados por Y** — motor. Los brillos tienen que ordenarse por Y con lo demás. El brillo propio de cada
-  luz (`LightEmitter.glow`, con `lightGlow: 'sprite'`) ya va con las entidades, pero la luz de la noche lo multiplica y casi no
-  se ve; por eso las lámparas de los faroles y los semáforos llevan su brillo en capas aditivas, encima de todo (la lámpara
-  detrás de una casa va sin brillo). Probado: en la capa de entidades la lámpara queda opaca y sin halo. Hace falta que
-  WeedJS dibuje un brillo en el orden de las entidades sin que la luz lo oscurezca (por ejemplo, la pasada aditiva de los
-  brillos con prueba de profundidad contra las entidades, o un búfer emisivo que se suma después de la luz).
-- [ ] **Luces direccionales** — hecho (820d911; motor: WeedJS DX-SPOT, en el bundle 39c1edf0; el dueño, 13/11: «ahora tenemos conos
-  de iluminación, que son ideales para las luces de los autos»). Los faros son un cono desde el frente de la huella: abre 56°, el
-  40 % de afuera de cada mitad se esfuma, y llega a 900 px (unos 65 m; antes, una luz redonda de 265 px). El cono se mide sobre
-  el piso aplastado y gira con el auto; el espejo del dibujo (flipX) no lo da vuelta.
-- [ ] **Dos faros por auto** — hecho (7e52c99; el dueño, 13/11: «un solo cono queda raro e irreal»). Un cono en cada esquina del
-  frente de la huella: abren 44°, la mitad de afuera de cada lado se esfuma, a 0,7 de brillo (adelante, donde se juntan, suman).
-  WeedJS da una luz por entidad: la izquierda es la del auto y la derecha un `Faro`, una entidad con sólo su luz que el auto pone
-  en su esquina y apunta en cada tick, y prende y apaga con la suya. Con `?raycast=1` el `Faro` no está en la grilla espacial
-  (no tiene colisionador ni dibujo): su luz no busca las casas que la tapan. Si WeedJS diera más de una luz por entidad, el `Faro`
-  sobraría. El pool de `Faro` (uno por auto del barrio) dejó Parque Chas sin arrancar: 65 873 entidades, y WeedJS no pasa de
-  65 535 (Box2D). Arreglado en 750648d: cada clase de auto con su pool justo (el exportador cuenta los que circulan y las
-  chatarras); Parque Chas, 64 274.
-- [ ] **Baliza del patrullero** — hecho (304576b; el dueño, 13/11: «luz roja y azul en su techo, apuntando hacia los costados,
-  intercaladamente azul y rojo de cada lado»). Cada patrullero, circulando o estacionado, lleva un cono a cada costado, desde el
-  costado de la huella hacia afuera: abre 120°, llega a 420 px, a 1,5 de brillo, y sale de la altura del techo (elevation), sin
-  sombras. Cada 0,3 s los dos cambian de color, un lado rojo y el otro azul, y cada auto arranca en su propia fase. En el techo,
-  de cada lado, un punto de su color (`_whiteCircle`, con el auto) sobre la lámpara pintada del dibujo, que se ve también de día,
-  y su halo (`_lightGradient` en la capa `brillos`, aditiva: se ve encima de las casas que tapan al auto, como las de los
-  faroles). Las lamparitas titilan siempre; los conos alumbran sólo de noche (de día la luz se sumaría a la del sol y borraría las
-  sombras). Las luces son `LuzAuto` (antes `Faro`), como el faro derecho; el pool suma dos por patrullero (`META.nPoli`: 52 en
-  Parque Chas, 25 en Carabobo). Las columnas de las decoraciones están en `DecorationComponent` (`Decoration` es la fachada de un
-  lugar del pool): escribir `Decoration.localX[d]` tiraba un error en el worker y cortaba el tick a la mitad.
-- [ ] **Resolución de la luz para pixel art** — charlar. ¿Tiene sentido `lighting.resolution: .5` en un juego pixel art?
-
 ## Cables
 
 - [ ] **Cables que salen del aire** — hecho (2bfae69). Las bajadas terminaban en un punto al azar (en el aire): ahora van a
@@ -173,18 +134,6 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
   alrededor del extremo de la rama y muchas quedaban en el aire: ahora van sobre ramitas que salen del racimo. Los racimos de las
   puntas y la cima nunca quedan pelados, y la punta de cada ramita lleva su roseta.
 
-## Movimiento
-
-- [ ] **Menos vaivén** — hecho (f00925d). Árboles y plantas se mecen la mitad (o menos) que antes, y un poco más
-  lento.
-
-## Sombras
-
-- [ ] **Sombras con skew, no giradas** — charlar, motor. La sombra de un objeto de frente (un tendedero, por ejemplo)
-  tendría que ser el dibujo inclinado sobre el piso (skew: la base fija, lo de arriba corrido hacia donde cae la sombra),
-  no el dibujo girado. Las sombras de los sprites las hace WeedJS (rota el dibujo); los objetos sueltos son decoraciones
-  con una sombra horneada fija.
-
 ## Imágenes y atlas
 
 - [ ] **Ordenar las imágenes; repo limpio** — hecho (fffa219). Cada pack de `arte/objetos` es una hoja con su JSON en
@@ -193,12 +142,6 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
   (`hornear_atlas.js` y las carpetas `atlas/` de los barrios, fuera). El editor sólo arma lo del barrio: caras, árboles, piso y
   la hoja de grafitis de las paredes (`img/grafitis`). `META.props` dice la hoja, el cuadro, el ancla, la escala y si se mece de
   cada objeto (antes, `META.anclas` y `META.escalas` y una hoja `img/props` por barrio).
-- [ ] **Hasta un millón de decoraciones** — hecho (d2f610e; motor: WeedJS 39c1edf0, rama `deco/1m`; el dueño, 13/11). WeedJS
-  numeraba las decoraciones con 19 bits: más de 524 287 no cargaba, y Parque Chas ya pedía 514 mil. Ahora acepta hasta
-  1 048 575. Ese bundle trae también la API nueva de luces (sin compatibilidad): `radius` en vez de `lightIntensity`
-  (radio = 10·√intensidad), `color`, `glow` (el alfa del brillo: intensidad · hasGlowSprite / 25 000), `glowOffsetY` (hacia
-  arriba es negativo), `elevation` y `shadowRange` (el alcance de las sombras, que antes daba el `visualRange` de la luz).
-  Las luces del juego pasaron con esas cuentas: de noche se ven iguales, con y sin `?raycast=1`.
 - [ ] **Fuera los objetos de Gemini** — hecho (fffa219). Se borraron sus dibujos (`arte/gemini`, `hd_props`, el .rar) y las
   herramientas que los limpiaban y achicaban (`achicar.py`, `armar_hd.py`, `pixelar.py`, `variantes.py`, `fuente_mosaico.py`,
   `variantes.html`). Quedan las piezas de fachada (`arte/fachadas`, con las hojas originales en `arte/fachadas/gemini`); su hoja
@@ -253,18 +196,12 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
 
 ## Una sola escena: la del demo de WeedJS
 
-- [ ] **Este repo pasa a ser el editor de barrios** — pendiente (decidido el 12/11). El juego jugable es el demo de WeedJS
-  (`demos/buenosAiresScene`), como ahora; la escena de acá (`conurbanoScene.js`) se deja de mantener. Quizás este repo
-  cambie de nombre. Lo que el editor arma es dato, y la escena sólo lo lee con lectores genéricos. Hoy al demo le faltan
-  tres:
-  - las piezas propias de cada casa (`casas[].g`: grafitis, firmas, carteles, enredaderas), con el mismo formato que las
-    piezas de las caras;
-  - las lámparas de cada farol (`META.lamparas`: dónde está la lámpara, a qué altura, su cuadro prendido), en vez de una tabla
-    por nombre;
-  - la planta sobre su maceta (`props[].o`).
-  Y conviene que el formato diga las cosas en vez de que la escena las deduzca de los nombres (por ejemplo, un dato «se
-  mece» en vez de los prefijos `plm_`/`yy_`: ya está, `META.props[n].m`). Va junto con «Un solo formato». A resolver: cuánto
-  pesan los barrios en el repo de WeedJS (Parque Chas son unos 80 MB por exportación).
+- [x] **Este repo pasa a ser el editor de barrios** — hecho (7306be3 a ef7611f, 17/11; DX-BARRIOS de WeedJS). Fuera el juego
+  (la escena, su página, el bundle, los autos, la gente, las carpetas de los barrios); el editor exporta el paquete del demo
+  (`FORMATO.md`: la escena en formato 1 con prefabs de casas y árboles, `meta.js`, `img/`, binarios con gzip), las paredes van
+  enteras (la profundidad del plano de cada cara: DX-FACEDEPTH), las ventanas prendidas en su hoja sin luz, los objetos por su nombre
+  estándar; `reexportar.js --sal` escribe el paquete directo en el demo. Lo que le faltaba al demo (los grafitis de cada casa, las
+  lámparas de cada farol, la planta sobre su maceta) va en el paquete o en `demos/img/objetos`.
 
 ## Barrios y rama
 
@@ -294,3 +231,13 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
   dibuja en el editor, con imán a los 48 rumbos de los autos; de ahí salen los `segs` de siempre, y lotes, casas y manzanas
   siguen saliendo del generador de hoy. Después, las manzanas como polígonos (las caras del grafo), para marcar una como
   plaza, villa o complejo. Plan, por etapas y con lo que hay que charlar antes: `editor/PLAN_CALLES.md`.
+- [ ] **Caras tapadas del todo** — pendiente (17/11). Una cara que otra de la misma casa tapa entera (la losa de la planta baja debajo de
+  un techo a dos aguas) se exporta igual: en el demo la tapa la profundidad de su plano, pero es una decoración más y su relleno. Sacarla
+  al hornear (en la vista de cada variante, lo que queda detrás de otras caras de la casa en todos sus pixeles).
+- [ ] **Los barrios reales con la proyección nueva** — pendiente (17/11). `real_parquechas.js` y `real_carabobo.js` se armaron
+  (`osm_real.py`) con las calles encajadas en los 48 rumbos de la cámara oblicua de 30°; con la del arte estándar (K = 0) las casas
+  toman el rumbo nuevo más cercano y pueden quedar algunos grados torcidas respecto de su calle. Rehacerlos pide Python y los datos de
+  la Ciudad (red vial y arbolado, que no se guardan acá).
+- [ ] **Vidrieras de los locales prendidas** — pendiente (17/11). Las ventanas prendidas salen de las ventanas y del vidrio pintado
+  (`glass`); los frentes de local de Gemini (`fd_local_*`) no, porque su pared azul parece vidrio para la cuenta de color. Hace falta
+  marcar a mano dónde está el vidrio de cada frente (una máscara por pieza) para que de noche se prendan también.
