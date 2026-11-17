@@ -33,7 +33,7 @@ el archivo.
 | `editor`, `fecha`, `seed`, `knobs`, `lugar` | quién lo armó, cuándo, con qué semilla y knobs, y el barrio real (si es uno) |
 | `MW`, `MH`, `MG` | el mapa en m (con su margen `MG` de cada lado) |
 | `WW`, `WH` | el mundo de WeedJS en px |
-| `SF`, `K`, `SYN`, `CZ` | la proyección: x de pantalla = (x + K·y)·SF; y de pantalla = (MH − y)·SYN·SF − z·CZ·SF (x, y, z en m). Hoy la oblicua a 30° sin corrimiento: K = 0, SYN = 0,5, CZ = cos 30° |
+| `SF`, `K`, `SYN`, `CZ` | la proyección: x de pantalla = (x + K·y)·SF; y de pantalla = (MH − y)·SYN·SF − z·CZ·SF (x, y, z en m). Oblicua sin corrimiento (K = 0), inclinada lo que diga el knob «Inclinación de la cámara» (`knobs.inclinacion`, de 25 a 60°, 30 por defecto): SYN = sin(inclinación), CZ = cos(inclinación), con 12 decimales (a 30°, 0,5 y 0,866025403784) |
 | `PXM` | px de mundo por metro para lo redondo que choca (SF · (1 + SYN) / 2) |
 | `escena` | el nombre del archivo de escena |
 | `hojas`, `hojasCaras`, `hojasVentanas` | las hojas de `img/` (sin extensión), y cuántas son de caras y de ventanas |

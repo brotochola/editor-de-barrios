@@ -40,8 +40,10 @@ pasó a ese demo; este repo es sólo el editor.
 ## La proyección
 
 Mundo de WeedJS = píxeles de la proyección del editor: 18 px por metro a lo ancho, el piso aplastado a `SYN` y las alturas a `CZ`,
-con el corrimiento `K` (hoy 0). Está en una línea de `editor/js/r3d.js`; todo el editor la lee de ahí y el exportador la escribe en
-`META`. Las calles y las casas usan los 48 rumbos de pantalla de los autos (cada 7,5°), pasados a ángulos del mundo con esa
+sin corrimiento de costado (`K` = 0). La inclinación de la cámara es un knob, «Inclinación de la cámara» (grupo Cámara, de 25 a 60°,
+30 por defecto): `SYN` = sin y `CZ` = cos de ese ángulo. `editor/js/r3d.js` la toma al cargar el editor (cambiar el knob lo recarga
+con la misma semilla), todo el editor la lee de ahí y el exportador la escribe en `META`; `reexportar.js --knob inclinacion=45` exporta
+otra. Las calles y las casas usan los 48 rumbos de pantalla de los autos (cada 7,5°), pasados a ángulos del mundo con esa
 proyección.
 
 ## Las casas, por caras

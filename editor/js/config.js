@@ -62,6 +62,7 @@ const CFG = (() => {
     ["Luz", "sat", "Saturación", .5, 2, .02, 1.16, "×", "bake", ""],
     ["Luz", "contorno", "Contorno", 0, 1, .05, .82, "", "bake", "Fuerza del borde oscuro."],
     ["Luz", "sombraPiso", "Opacidad de sombras al piso", 0, 1, .02, .3, "", "live", ""],
+    ["Cámara", "inclinacion", "Inclinación de la cámara", 25, 60, 1, 30, "°", "world", "Cuánto mira hacia abajo la cámara del juego (30° la de siempre): el piso se aplasta a sin(inclinación) y las alturas a cos(inclinación), sin corrimiento de costado. La usan el visor, el horneado de las casas y los árboles y la exportación (META: SYN, CZ). Cambiarla recarga el editor con la misma semilla."],
     ["Auto", "vmax", "Velocidad máxima", 20, 180, 5, 70, "km/h", "live", ""],
     ["Auto", "acel", "Aceleración", 1, 15, .5, 4, "m/s²", "live", ""],
     ["Auto", "freno", "Frenado", 2, 15, .5, 8, "m/s²", "live", ""],

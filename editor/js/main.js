@@ -504,12 +504,17 @@
     }
     const s4 = sec("Acciones", true);
     const btn = (t, f) => { const b = document.createElement("button"); b.textContent = t; b.onclick = f; s4.appendChild(b); };
-    btn("Restablecer parámetros", () => { for (const k in CFG.meta) CFG.v[k] = CFG.meta[k].def; CFG.save(); R3.setLight(CFG.v); Gfx.setLight(CFG.v); buildPanel(); rebuildKeepCam(); });
+    btn("Restablecer parámetros", () => { const inc = CFG.v.inclinacion; for (const k in CFG.meta) CFG.v[k] = CFG.meta[k].def; CFG.save(); if (CFG.v.inclinacion !== inc) return recargar();
+      R3.setLight(CFG.v); Gfx.setLight(CFG.v); buildPanel(); rebuildKeepCam(); });
     btn("Re-hornear casas", rebakeAll);
     const note = document.createElement("div"); note.className = "muted"; note.innerHTML = "⟳ regenera el barrio (misma semilla) · ◐ re-hornea las casas · sin marca: inmediato"; s4.appendChild(note);
   }
   let knobTimer = null;
+  // la inclinación de la cámara la toman al cargar R3 y todo lo que lee su proyección (los rumbos de World.ANG, la cámara, los shaders del
+  // visor): se recarga el editor con la misma semilla (los knobs ya quedaron guardados)
+  function recargar() { CFG.save(); const u = new URL(location.href); u.searchParams.set("semilla", SEED); location.href = u.href; }
   function onKnob(m) {
+    if (m.k === "inclinacion") { clearTimeout(knobTimer); knobTimer = setTimeout(recargar, 600); return; }
     if (m.fx === "live") { Gfx.setLight(CFG.v); if (m.k === "velGente") crowd.setSpeed(); if (player && m.k === "masa") setCarModel(player.veh); return; }
     if (m.fx === "bake") { R3.setLight(CFG.v); Gfx.setLight(CFG.v); clearTimeout(knobTimer); knobTimer = setTimeout(() => { rebakeAll(); if (Explorer.isOpen()) Explorer.redraw(); }, 250); return; }
     clearTimeout(knobTimer); knobTimer = setTimeout(rebuildKeepCam, 450);

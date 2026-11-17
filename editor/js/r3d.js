@@ -1,9 +1,13 @@
 // ===================== r3d.js — mini renderizador de sprites 3D (cámara del juego) =====================
-// Mundo en metros: x = este, y = norte, z = arriba. Proyección oblicua a 30°, sin corrimiento (K = 0):
-//   sx = (x + K*y) * S      sy = -(z*cos30 + y*sin30) * S       (S = 18 px/m en el sprite final)
-// Todo el editor la lee de acá (R3.K, R3.SYN, R3.CZ): el exportador la escribe en META y el demo la usa tal cual.
+// Mundo en metros: x = este, y = norte, z = arriba. Proyección oblicua, sin corrimiento (K = 0), inclinada lo que diga el knob
+// «Inclinación de la cámara» (CFG.v.inclinacion, 30° por defecto):
+//   sx = (x + K*y) * S      sy = -(z*cos(inclinación) + y*sin(inclinación)) * S       (S = 18 px/m en el sprite final)
+// Todo el editor la lee de acá (R3.K, R3.SYN, R3.CZ): el exportador la escribe en META y el demo la usa tal cual. Se fija al cargar el
+// editor, antes que cualquier otro módulo (los rumbos de World.ANG, la cámara del visor y sus shaders la toman al cargar): cambiar el
+// knob recarga la página (main.js), así todos ven la misma.
 const R3 = (() => {
-  const SF = 18, SS = 2, K = 0, CZ = Math.cos(Math.PI / 6), SYN = 0.5;
+  const SF = 18, SS = 2, K = 0;
+  let CZ = 0, SYN = 0;
   const DECALS = {};   // piezas de fachada (Gemini) cargadas por el editor: {nombre: {w, h, d}}
   // detalle: las texturas y los sprites se dibujan a SF·DET px/m (el juego los muestra a 1/DET, como a los personajes LPC).
   // DET = 1 deja todo como antes (el visor 3D del editor); la exportación sube a 5/3 (30 px/m).
@@ -12,7 +16,10 @@ const R3 = (() => {
   const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const VIEW = norm([-K, 1, -SYN / CZ]);
+  let VIEW = [0, 1, 0];
+  // la inclinación de la cámara (grados): el piso se aplasta a sin, las alturas a cos (12 decimales: 30° da SYN = 0,5 justo)
+  function setInclinacion(g) { const a = (+g || 30) * Math.PI / 180; SYN = +Math.sin(a).toFixed(12); CZ = +Math.cos(a).toFixed(12); VIEW = norm([-K, 1, -SYN / CZ]); }
+  setInclinacion(typeof CFG !== "undefined" && CFG.v ? CFG.v.inclinacion : 30);
   let SUN = norm([-0.52, -0.62, 0.62]);
   const LIGHT = { amb: .56, sun: .66, ao: 1, sat: 1.16, outline: .82 };
   function setLight(c) { const az = c.solAz * Math.PI / 180, el = c.solEl * Math.PI / 180;
@@ -416,5 +423,5 @@ const R3 = (() => {
         const X = x + (gx + bx) * k + a, Y = y0 + (gy + dy) * k + b; if (shadow) t.p(X + k, Y + k, shadow); t.p(X, Y, c); } });
       x += (bold ? 7 : 6) * k; }
   }
-  return { SF, K, CZ, SYN, DECALS, vidrioDecal, setDetalle, get DET() { return DET; }, get TD() { return TD; }, proj, norm, dot, cross, LIGHT, SUNC, SKY, BOUNCE, hull, rng, vnoise, vnoiseCiclico, mul, add, mix, clamp, px, Tex, Scene, text, textW, setLight, get SUN() { return SUN; } };
+  return { SF, K, get CZ() { return CZ; }, get SYN() { return SYN; }, setInclinacion, DECALS, vidrioDecal, setDetalle, get DET() { return DET; }, get TD() { return TD; }, proj, norm, dot, cross, LIGHT, SUNC, SKY, BOUNCE, hull, rng, vnoise, vnoiseCiclico, mul, add, mix, clamp, px, Tex, Scene, text, textW, setLight, get SUN() { return SUN; } };
 })();
