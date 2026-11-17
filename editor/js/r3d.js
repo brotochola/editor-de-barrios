@@ -1,8 +1,10 @@
 // ===================== r3d.js — mini renderizador de sprites 3D (cámara del juego) =====================
-// Mundo en metros: x = este, y = norte, z = arriba. Proyección oblicua a 30° con leve corrimiento al este:
-//   sx = (x + K*y) * S      sy = -(z*cos30 + y*sin30) * S       (S = 18 px/m en el sprite final)
+// Mundo en metros: x = este, y = norte, z = arriba. La proyección es la del arte estándar de WeedJS (la gente LPC y los autos MinZiin):
+// el piso aplastado a SYN (0,736), las alturas a CZ (0,752) y sin corrimiento de costado (K = 0):
+//   sx = (x + K*y) * S      sy = -(z*CZ + y*SYN) * S       (S = 18 px/m en el sprite final)
+// Todo el editor la lee de acá (R3.K, R3.SYN, R3.CZ): el exportador la escribe en META y el demo la usa tal cual.
 const R3 = (() => {
-  const SF = 18, SS = 2, K = 0.16, CZ = Math.cos(Math.PI / 6), SYN = 0.5;
+  const SF = 18, SS = 2, K = 0, CZ = 0.752, SYN = 0.736;
   const DECALS = {};   // piezas de fachada (Gemini) cargadas por el editor: {nombre: {w, h, d}}
   // detalle: las texturas y los sprites se dibujan a SF·DET px/m (el juego los muestra a 1/DET, como a los personajes LPC).
   // DET = 1 deja todo como antes (el visor 3D del editor); la exportación sube a 5/3 (30 px/m).
