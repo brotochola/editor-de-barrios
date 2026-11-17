@@ -54,9 +54,9 @@ const Exportar = (() => {
     // un vector del piso (m) a px de mundo: lo mismo que PW sin el origen (lo que se corre la pantalla con ese corrimiento)
     const JP = (dx, dy) => [(dx + K * dy) * SF, -dy * SYN * SF];
     // la sombra de una casa con el sol que haya en el juego: los vértices de sus cajas como x, y, z (el punto del piso que tienen
-    // debajo, en px de mundo respecto del pie, y la altura en m). El juego corre cada uno z · (cuánto se estira la sombra por
-    // metro, la misma cuenta que WeedJS usa para la gente) y toma la envolvente. Alcanza la envolvente de cada altura: correr
-    // todos los puntos de una altura lo mismo no cambia cuáles quedan en el borde
+    // debajo, en px de mundo respecto del pie, y la altura en px de pantalla: m · CZ · SF, lo que pide VolumeShadowCaster.setHull con
+    // floorScaleY 1). WeedJS corre cada uno según su altura y el sol y toma la envolvente. Acá se cuenta en m: alcanza la envolvente de
+    // cada altura (correr todos los puntos de una altura lo mismo no cambia cuáles quedan en el borde)
     const sombraPts = (cts, foot) => { const lv = new Map();
       for (const cs of cts) for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
         const p = [0, 1, 2].map(k => cs.c[k] + sx * cs.h[0] * cs.ax[0][k] + sy * cs.h[1] * cs.ax[1][k] + sz * cs.h[2] * cs.ax[2][k]);
@@ -69,7 +69,7 @@ const Exportar = (() => {
         const dx = Math.cos(a / 48 * 2 * Math.PI) * L, dy = Math.sin(a / 48 * 2 * Math.PI) * L;
         for (const q of R3.hull(P.map((p, i) => [p[0] + p[2] * dx, p[1] + p[2] * dy, i]))) usa.add(q[2]); }
       const Q = simplificar([...usa].sort((a, b) => a - b).map(i => P[i]));
-      const out = []; for (const p of Q) out.push(...p); return out; };
+      const out = []; for (const p of Q) out.push(p[0], p[1], r1(p[2] * CZ * SF)); return out; };
     // y de esos, se van sacando de a uno los que menos cambian la sombra, mientras ninguna de las 73 que se miran (sol a pique
     // y 24 rumbos con 3 largos) pierda más del 1 % de su área: los tanques, las cumbreras bajas, los parapetos y los aleros
     // casi no la mueven y el volumen (VolumeShadowCaster.setHull) sale con un tercio menos de vértices y triángulos.
