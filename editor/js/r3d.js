@@ -50,33 +50,68 @@ const R3 = (() => {
 
   // ---------- texturas pintadas (18 px/m)
   const px = (m) => Math.round(m * TD);
+  // ---------- el vidrio de las ventanas (la ventana prendida de noche: caras.js la exporta aparte, en la hoja «ventanas», sin luz)
+  // las piezas de fachada de Gemini que son ventanas (las de vidrieras de locales no: sus paredes azules parecen vidrio)
+  const VENTANAS_FD = /^fd_(ventana_|ed_ventana_|ed_balcon_cerrado$|ed_balcon_puerta$|ed_bano$)/;
+  // un pixel de vidrio en el dibujo de Gemini: frío (más azul que rojo) y no muy claro
+  const esVidrio = (r, g, b) => b > r + 6 && b >= g - 6 && .3 * r + .59 * g + .11 * b < 200;
+  // dónde está el vidrio de una pieza de fachada que es una ventana (por pixel, 1), o null: los pixeles fríos, sin las líneas de un pixel
+  // (el borde de un marco: un vidrio tiene vecino de vidrio a un costado y arriba o abajo) ni las manchas de menos de 12 pixeles
+  function vidrioDecal(name) {
+    const im = DECALS[name]; if (!im || !VENTANAS_FD.test(name)) return null; if (im.vid !== undefined) return im.vid;
+    const w = im.w, h = im.h, m = new Uint8Array(w * h), m2 = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) if (im.d[i * 4 + 3] >= 128 && esVidrio(im.d[i * 4], im.d[i * 4 + 1], im.d[i * 4 + 2])) m[i] = 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!m[i]) continue;
+      if ((x > 0 && m[i - 1] || x < w - 1 && m[i + 1]) && (y > 0 && m[i - w] || y < h - 1 && m[i + w])) m2[i] = 1; }
+    const comp = new Int32Array(w * h).fill(-1), tam = []; let n = 0;
+    for (let i = 0; i < w * h; i++) { if (!m2[i] || comp[i] >= 0) continue; const pila = [i], k = tam.length; comp[i] = k; let c = 0;
+      while (pila.length) { const q = pila.pop(), x = q % w, y = (q / w) | 0; c++;
+        for (const p of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) if (p >= 0 && m2[p] && comp[p] < 0) { comp[p] = k; pila.push(p); } }
+      tam.push(c); }
+    for (let i = 0; i < w * h; i++) { m2[i] = m2[i] && tam[comp[i]] >= 12 ? 1 : 0; n += m2[i]; }
+    im.vid = n ? m2 : null; return im.vid;
+  }
   class Tex {
     constructor(wm, hm, seed, col = [200, 200, 200], a = 255) {
       this.w = Math.max(1, px(wm)); this.h = Math.max(1, px(hm));
       this.d = new Float32Array(this.w * this.h * 4); this.r = rng(seed);
+      // el vidrio de sus ventanas: vid, por texel (0 nada, 1 vidrio, 2 cortina detrás del vidrio: de noche también se ve la luz); vidrios,
+      // el recuadro de cada ventana [x0, y0, x1, y1]. Lo que se pinta después encima (el parante del medio, una persiana, un postigo
+      // cerrado, un texto) lo borra: rect, p y blit sacan el vidrio donde pintan
+      this.vid = null; this.vidrios = null;
       for (let i = 0; i < this.w * this.h; i++) { this.d[i * 4] = col[0]; this.d[i * 4 + 1] = col[1]; this.d[i * 4 + 2] = col[2]; this.d[i * 4 + 3] = a; }
     }
     static fromPx(w, h, seed, col = [0, 0, 0], a = 0) { const t = new Tex(0.01, 0.01, seed); t.w = w; t.h = h; t.d = new Float32Array(w * h * 4);
       for (let i = 0; i < w * h; i++) { t.d[i * 4] = col[0]; t.d[i * 4 + 1] = col[1]; t.d[i * 4 + 2] = col[2]; t.d[i * 4 + 3] = a; } return t; }
+    // una ventana: su vidrio en el recuadro (y su cortina en las tiras [x0, x0 + cw) y [x1 − cw, x1)); con mascara(x, y), sólo donde dice
+    vidrio(x0, y0, x1, y1, cw = 0, mascara = null) { x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(this.w, x1 | 0); y1 = Math.min(this.h, y1 | 0);
+      if (x1 <= x0 || y1 <= y0) return; if (!this.vid) this.vid = new Uint8Array(this.w * this.h);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { if (mascara && !mascara(x, y)) continue; this.vid[y * this.w + x] = cw && (x < x0 + cw || x >= x1 - cw) ? 2 : 1; }
+      (this.vidrios || (this.vidrios = [])).push([x0, y0, x1, y1]); }
     rect(x0, y0, x1, y1, c, a = 255) { x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(this.w, x1 | 0); y1 = Math.min(this.h, y1 | 0);
+      if (this.vid) for (let y = y0; y < y1; y++) this.vid.fill(0, y * this.w + x0, y * this.w + Math.max(x0, x1));
       if (Tex.kit && this.fondo && Tex.kit.rect(this, x0, y0, x1, y1, c, a)) return;
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * this.w + x) * 4; this.d[i] = c[0]; this.d[i + 1] = c[1]; this.d[i + 2] = c[2]; this.d[i + 3] = a; } }
     shade(x0, y0, x1, y1, f) { x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(this.w, x1 | 0); y1 = Math.min(this.h, y1 | 0);
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * this.w + x) * 4; this.d[i] *= f; this.d[i + 1] *= f; this.d[i + 2] *= f; } }
     tint(x0, y0, x1, y1, c, t) { x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(this.w, x1 | 0); y1 = Math.min(this.h, y1 | 0);
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * this.w + x) * 4; for (let k = 0; k < 3; k++) this.d[i + k] += (c[k] - this.d[i + k]) * t; } }
-    p(x, y, c) { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= this.w || y >= this.h) return; const i = (y * this.w + x) * 4; this.d[i] = c[0]; this.d[i + 1] = c[1]; this.d[i + 2] = c[2]; this.d[i + 3] = 255; }
+    p(x, y, c) { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= this.w || y >= this.h) return; const i = (y * this.w + x) * 4; this.d[i] = c[0]; this.d[i + 1] = c[1]; this.d[i + 2] = c[2]; this.d[i + 3] = 255;
+      if (this.vid) this.vid[y * this.w + x] = 0; }
     get(x, y) { const i = (y * this.w + x) * 4; return [this.d[i], this.d[i + 1], this.d[i + 2], this.d[i + 3]]; }
     // pega una pieza de fachada (R3.DECALS[name] = {w, h, d: RGBA bytes}) estirada a w×h, sin suavizar; devuelve false si no está
     // tint: recolorea conservando el sombreado (luminancia de cada pixel relativa a la media de la pieza)
     blit(name, x, y, w, h, tint) { const im = DECALS[name]; if (!im) return false;
       if (Tex.kit && this.fondo && Tex.kit.blit(this, name, x, y, w, h, tint)) return true; x = Math.round(x); y = Math.round(y); w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
       if (tint && im.L == null) { let s = 0, n = 0; for (let k = 0; k < im.d.length; k += 4) if (im.d[k + 3] >= 128) { s += .3 * im.d[k] + .59 * im.d[k + 1] + .11 * im.d[k + 2]; n++; } im.L = s / Math.max(1, n); }
+      const vd = vidrioDecal(name);   // una ventana: su vidrio queda marcado (después de pintarla, así borra el vidrio que tapa)
       for (let j = 0; j < h; j++) { const yy = y + j; if (yy < 0 || yy >= this.h) continue; const sy = Math.min(im.h - 1, ((j + .5) * im.h / h) | 0);
         for (let i = 0; i < w; i++) { const xx = x + i; if (xx < 0 || xx >= this.w) continue; const sx = Math.min(im.w - 1, ((i + .5) * im.w / w) | 0), k = (sy * im.w + sx) * 4;
           if (im.d[k + 3] < 128) continue; const o = (yy * this.w + xx) * 4;
           if (tint) { const l = (.3 * im.d[k] + .59 * im.d[k + 1] + .11 * im.d[k + 2]) / im.L; this.d[o] = Math.min(255, tint[0] * l); this.d[o + 1] = Math.min(255, tint[1] * l); this.d[o + 2] = Math.min(255, tint[2] * l); }
-          else { this.d[o] = im.d[k]; this.d[o + 1] = im.d[k + 1]; this.d[o + 2] = im.d[k + 2]; } this.d[o + 3] = 255; } }
+          else { this.d[o] = im.d[k]; this.d[o + 1] = im.d[k + 1]; this.d[o + 2] = im.d[k + 2]; } this.d[o + 3] = 255;
+          if (this.vid) this.vid[yy * this.w + xx] = 0; } }
+      if (vd) this.vidrio(x, y, x + w, y + h, 0, (xx, yy) => vd[Math.min(im.h - 1, ((yy - y + .5) * im.h / h) | 0) * im.w + Math.min(im.w - 1, ((xx - x + .5) * im.w / w) | 0)]);
       return true; }
     // las filas y0..y1. Una pared de material compartido (Tex.kit) lleva su fondo (dy: la fila de la baldosa donde empieza) y sus
     // manchas: las que corren desde arriba, si el recorte llega a ellas (o: cuántas filas de la tira quedan arriba del recorte); la
@@ -89,6 +124,9 @@ const R3 = (() => {
       // y sus pintadas (las que caen en el recorte, cortadas a él)
       if (this.pintadas && t.fondo) for (const p of this.pintadas) { const a = Math.max(p.y, y0), b = Math.min(p.y + p.h, y1); if (b <= a) continue;
         const h = b - a, d = p.d.slice((a - p.y) * p.w * 4, (b - p.y) * p.w * 4); (t.pintadas || (t.pintadas = [])).push({ x: p.x, y: a - y0, w: p.w, h, d }); }
+      // y el vidrio de sus ventanas (las que caen en el recorte, cortadas a él)
+      if (this.vid) { t.vid = this.vid.slice(y0 * this.w, y1 * this.w);
+        for (const [a, b, c, d] of this.vidrios || []) { const v0 = Math.max(b, y0), v1 = Math.min(d, y1); if (v1 > v0) (t.vidrios || (t.vidrios = [])).push([a, v0 - y0, c, v1 - y0]); } }
       return t; }
     // ---- materiales
     stucco(col, wear = 1, y0 = 0, y1 = this.h) {
@@ -377,5 +415,5 @@ const R3 = (() => {
         const X = x + (gx + bx) * k + a, Y = y0 + (gy + dy) * k + b; if (shadow) t.p(X + k, Y + k, shadow); t.p(X, Y, c); } });
       x += (bold ? 7 : 6) * k; }
   }
-  return { SF, K, CZ, SYN, DECALS, setDetalle, get DET() { return DET; }, get TD() { return TD; }, proj, norm, dot, cross, LIGHT, SUNC, SKY, BOUNCE, hull, rng, vnoise, vnoiseCiclico, mul, add, mix, clamp, px, Tex, Scene, text, textW, setLight, get SUN() { return SUN; } };
+  return { SF, K, CZ, SYN, DECALS, vidrioDecal, setDetalle, get DET() { return DET; }, get TD() { return TD; }, proj, norm, dot, cross, LIGHT, SUNC, SKY, BOUNCE, hull, rng, vnoise, vnoiseCiclico, mul, add, mix, clamp, px, Tex, Scene, text, textW, setLight, get SUN() { return SUN; } };
 })();

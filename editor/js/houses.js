@@ -27,11 +27,15 @@ const Houses = (() => {
   const CO = ["mercado", "restaurante", "ropa", "peluqueria", "panaderia", "iglesia", "karaoke", "almacen"];
 
   // ---------- piezas pintadas
-  function glass(t, x0, y0, x1, y1, curtains = true) {
+  // el vidrio de una ventana (o de una vidriera), con cortinas a los costados si toca. prender: queda marcado en la textura (Tex.vidrio)
+  // para la ventana prendida de noche (caras.js); el de una puerta no
+  function glass(t, x0, y0, x1, y1, curtains = true, prender = true) {
     for (let y = y0; y < y1; y++) { const f = (y - y0) / Math.max(1, y1 - y0); t.rect(x0, y, x1, y + 1, mix([108, 134, 158], [32, 42, 58], f)); }
     for (let k = 0; k < x1 - x0; k++) if (k % 11 < 3) for (let j = 0; j < 3; j++) { const yy = y0 + ((k * .8) | 0) + j; if (yy < y1) t.tint(x0 + k, yy, x0 + k + 1, yy + 1, [206, 226, 240], .5); }
-    if (curtains && t.r() < .65) { const cc = t.r.pick([[236, 230, 214], [222, 200, 160], [204, 220, 232], [230, 196, 196], [200, 220, 190]]), cw = Math.max(2, ((x1 - x0) / 4) | 0);
+    let cw = 0;
+    if (curtains && t.r() < .65) { const cc = t.r.pick([[236, 230, 214], [222, 200, 160], [204, 220, 232], [230, 196, 196], [200, 220, 190]]); cw = Math.max(2, ((x1 - x0) / 4) | 0);
       t.rect(x0, y0, x0 + cw, y1, mul(cc, .92)); t.rect(x1 - cw, y0, x1, y1, mul(cc, .92)); for (let x = x0; x < x0 + cw; x += 2) t.shade(x, y0, x + 1, y1, .88); }
+    if (prender) t.vidrio(x0, y0, x1, y1, cw);
   }
   // pieza de Gemini para cada estilo (si está cargada); si no, el dibujo procedural de siempre
   const pieza = (style, w, h) => style === "lama" ? null : style === "persiana" && h > px(1.8) && R3.DECALS.fd_persiana_madera ? "fd_persiana_madera" : style === "arco" ? "fd_ventana_arco" : style === "persiana" ? "fd_ventana_persiana" : style === "reja" ? "fd_ventana_reja" : style === "cerrado" ? null
@@ -81,7 +85,7 @@ const Houses = (() => {
       for (const [a0, b0, a1, b1] of [[3, 3, w - 3, (h >> 1) - 2], [3, (h >> 1) + 1, w - 3, h - 3]]) { t.rect(x + a0, y + b0, x + a1, y + b1, mul(c, .86)); t.rect(x + a0, y + b0, x + a1, y + b0 + 1, mul(c, .58)); t.rect(x + a0, y + b0, x + a0 + 1, y + b1, mul(c, .6)); t.rect(x + a0, y + b1 - 1, x + a1, y + b1, mul(c, 1.25)); }
       for (let yy = y; yy < y + h; yy += 2) t.shade(x, yy, x + w, yy + 1, .97); }
     else { const c = c0 || t.r.pick([[38, 40, 46], [34, 84, 58], [120, 36, 32], [58, 78, 110], [196, 192, 182], [30, 60, 40]]); t.rect(x, y, x + w, y + h, c);
-      glass(t, x + 3, y + 3, x + w - 3, y + (h >> 1) - 1, false); for (let xx = x + 4; xx < x + w - 3; xx += 3) t.rect(xx, y + 3, xx + 1, y + (h >> 1) - 1, [22, 22, 24]); t.rect(x + 2, y + (h >> 1) + 1, x + w - 2, y + h - 2, mul(c, .86)); }
+      glass(t, x + 3, y + 3, x + w - 3, y + (h >> 1) - 1, false, false); for (let xx = x + 4; xx < x + w - 3; xx += 3) t.rect(xx, y + 3, xx + 1, y + (h >> 1) - 1, [22, 22, 24]); t.rect(x + 2, y + (h >> 1) + 1, x + w - 2, y + h - 2, mul(c, .86)); }
     t.shade(x, y, x + w, y + 2, .6); t.shade(x, y, x + 2, y + h, .7);
     t.p(x + w - 4, y + (h >> 1) + 2, [236, 206, 100]); t.p(x + w - 3, y + (h >> 1) + 2, [176, 146, 60]);
     const nx = x + w + 3; if (nx + 8 < t.w) { t.rect(nx, y + 6, nx + 8, y + 11, [40, 40, 46]); t.rect(nx + 1, y + 7, nx + 7, y + 10, [232, 232, 226]); for (const k of [2, 4, 6]) t.p(nx + k, y + 8, [40, 40, 46]); }

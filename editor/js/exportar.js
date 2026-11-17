@@ -7,7 +7,8 @@
 //                         decoraciones del mundo: los objetos que no chocan, los cables y lo pintado en el piso
 //   meta.js               export const META = { … }: tamaños, proyección, hojas, binarios, cuántos de cada cosa (el armado de la
 //                         escena: lo lee la clase de la escena antes de su config)
-//   img/*.png|json        las hojas del barrio, tipo TexturePacker: las caras de las casas (caras*), los árboles y los grafitis
+//   img/*.png|json        las hojas del barrio, tipo TexturePacker: las caras de las casas (caras*), los árboles, los grafitis y las
+//                         ventanas prendidas (ventanas: sin luz, meta.unshaded)
 //   piso.bin.gz           datos del shader del piso (celdas, tabla de calles, riqueza, ruido…), con gzip
 //   transito.bin.gz       la grilla del tránsito (velocidades, esquinas, cruces), con gzip
 //   ff_*.bin              flowfields estáticos de WeedJS, en su formato binario (ya con gzip adentro): peatones, veredas, calles
@@ -109,25 +110,31 @@ const Exportar = (() => {
     // lugar, escala, skew, tinte y orden
     let H; try { H = Caras.hornear(entries, DET, (q) => progreso("caras " + Math.round(q * 100) + " %", q * .5)); } finally { R3.setDetalle(1); }
     progreso("hojas de caras", .52); await espera();
-    const lienzo = new Map(), hojasC = []; let cur = null;
-    for (const pz of H.piezas.slice().sort((a, b) => b.h - a.h)) {
-      if (!cur || cur.y + pz.h > 2040) { cur = { items: [], x: 0, y: 0, rowH: 0 }; hojasC.push(cur); }
-      if (cur.x + pz.w + 2 > 2048) { cur.x = 0; cur.y += cur.rowH + 2; cur.rowH = 0; }
-      if (cur.y + pz.h > 2040) { cur = { items: [], x: 0, y: 0, rowH: 0 }; hojasC.push(cur); }
-      pz.sx = cur.x; pz.sy = cur.y; pz.hoja = hojasC.length - 1; cur.items.push(pz); cur.x += pz.w + 2; cur.rowH = Math.max(cur.rowH, pz.h);
-    }
-    const nombreDe = {};
-    for (let si = 0; si < hojasC.length; si++) {
-      const sh = hojasC[si], cv = document.createElement("canvas"); cv.width = 2048; cv.height = Math.max(4, sh.y + sh.rowH); const g = cv.getContext("2d"), frames = {};
-      for (const pz of sh.items) { let src = lienzo.get(pz.T);
-        if (!src) { src = document.createElement("canvas"); src.width = pz.T.w; src.height = pz.T.h; src.getContext("2d").putImageData(new ImageData(pz.T.d, pz.T.w, pz.T.h), 0, 0); lienzo.set(pz.T, src); }
-        g.drawImage(src, pz.x0, pz.y0, pz.w, pz.h, pz.sx, pz.sy, pz.w, pz.h); frames[pz.nombre] = fr(pz.sx, pz.sy, pz.w, pz.h); nombreDe[pz.nombre] = "caras" + si + "_" + pz.nombre; }
-      archivos.push(["img/caras" + si + ".png", await png(cv)], ["img/caras" + si + ".json", json(hoja(frames, "caras" + si + ".png", cv))]); hojas.push("caras" + si);
-    }
-    const hojasCaras = hojasC.length;
+    // las piezas de caras.js en hojas de 2048 px de ancho y hasta 2040 de alto, en estantes de la más alta a la más baja; nombreDe[pieza]:
+    // su cuadro en el atlas de WeedJS, "<hoja>_<pieza>". nombre(si): cómo se llama la hoja si; extra: lo de más en su meta (unshaded)
+    const lienzo = new Map(), nombreDe = {};
+    const empacar = async (lista, nombre, extra) => { const hs = []; let cur = null;
+      for (const pz of lista.slice().sort((a, b) => b.h - a.h)) {
+        if (!cur || cur.y + pz.h > 2040) { cur = { items: [], x: 0, y: 0, rowH: 0 }; hs.push(cur); }
+        if (cur.x + pz.w + 2 > 2048) { cur.x = 0; cur.y += cur.rowH + 2; cur.rowH = 0; }
+        if (cur.y + pz.h > 2040) { cur = { items: [], x: 0, y: 0, rowH: 0 }; hs.push(cur); }
+        pz.sx = cur.x; pz.sy = cur.y; cur.items.push(pz); cur.x += pz.w + 2; cur.rowH = Math.max(cur.rowH, pz.h);
+      }
+      for (let si = 0; si < hs.length; si++) {
+        const sh = hs[si], n = nombre(si), cv = document.createElement("canvas"); cv.width = 2048; cv.height = Math.max(4, sh.y + sh.rowH); const g = cv.getContext("2d"), frames = {};
+        for (const pz of sh.items) { let src = lienzo.get(pz.T);
+          if (!src) { src = document.createElement("canvas"); src.width = pz.T.w; src.height = pz.T.h; src.getContext("2d").putImageData(new ImageData(pz.T.d, pz.T.w, pz.T.h), 0, 0); lienzo.set(pz.T, src); }
+          g.drawImage(src, pz.x0, pz.y0, pz.w, pz.h, pz.sx, pz.sy, pz.w, pz.h); frames[pz.nombre] = fr(pz.sx, pz.sy, pz.w, pz.h); nombreDe[pz.nombre] = n + "_" + pz.nombre; }
+        archivos.push(["img/" + n + ".png", await png(cv)], ["img/" + n + ".json", json(hoja(frames, n + ".png", cv, extra))]); hojas.push(n);
+      }
+      return hs.length; };
+    const hojasCaras = await empacar(H.piezas, (si) => "caras" + si);
+    // las ventanas prendidas, en su hoja: «ventanas», sin luz (meta.unshaded: WeedJS no la ilumina ni la oscurece de noche; el demo prende
+    // cada una a su hora con su alfa)
+    const hojasVentanas = await empacar(H.piezasV, (si) => si ? "ventanas" + si : "ventanas", { unshaded: true });
     // las caras lisas van con "_white", la textura blanca de WeedJS, por su nombre
     const cuadroDe = (n) => { const c = n === "_white" ? "_white" : nombreDe[n]; if (!c) throw new Error("pieza de cara sin cuadro: " + n); return c; };
-    console.log("caras:", H.nDisenos, "diseños,", H.nTexturas, "texturas,", H.piezas.length, "piezas en", hojasCaras, "hojas,", Object.keys(H.variantes).length, "variantes", JSON.stringify(H.st));
+    console.log("caras:", H.nDisenos, "diseños,", H.nTexturas, "texturas,", H.piezas.length, "piezas en", hojasCaras, "hojas (y", H.piezasV.length, "ventanas en", hojasVentanas + "),", Object.keys(H.variantes).length, "variantes", JSON.stringify(H.st));
     // ---------- 2. casas: cada variante (diseño + rumbo) es un prefab con sus caras, relativas al pie; cada casa, una entidad en su pie
     // (el punto más al frente de las cajas apoyadas: de ahí cuelgan el colisionador y la sombra) con sus grafitis
     // una pieza de caras.js (o de paredes.js): [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y,
@@ -141,8 +148,11 @@ const Exportar = (() => {
         faceNormalX: r2(t[10]), faceNormalY: r2(K * t[10] - t[11]), faceNormalZ: r2(t[12]), faceHeight: r1(t[13] * SF) }; };
     const piezaCara = (R, t, Jf) => R.agregar(cuadroDe(t[0]), cara(t, Jf));
     const piezaAcc = (R, t, Jf) => { const L = lugar(t, Jf); R.agregar(cuadroDe(t[0]), { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], sortOffsetY: L.so, innerZ: t[9] }); };
+    // una ventana prendida: como una cara (en el plano de su pared, encima de la ventana), sin tinte (va siempre blanco: la clase de la escena
+    // decide su alfa, apagada de día)
+    const piezaVentana = (R, t, Jf) => { const c = cara(t, Jf); delete c.tint; R.agregar(cuadroDe(t[0]), c); };
     const DEF_CARA = { skewX: 0, skewY: 0, tint: 0xffffff, sortOffsetY: 0, innerZ: 0 };
-    const porVariante = new Map(); let nTiles = 0, nGrafitis = 0;
+    const porVariante = new Map(); let nTiles = 0, nGrafitis = 0, nVentanas = 0;
     B.objs.forEach((o, n) => {
       const id = o.e.id, sp = o.e.spec, V = H.pies[id], foot = V.foot, Jf = JP(foot[0], foot[1]), [fx, fy] = PW(o.x0 + foot[0], o.y0 + foot[1]);
       const cts = sp.t !== "poste" ? V.casters.filter(c => !c.noGround) : [];
@@ -153,13 +163,13 @@ const Exportar = (() => {
         const col = o.collider ? cts.length && pieCol(cts, foot) : null;
         if (col) config.col = col; else if (!o.collider) config.r = r1(.15 * 13.5);
         if (cts.length) { config.sp = sombraPts(cts, foot); }
-        const caras = new Registro("Cara"), acc = new Registro("Accesorio");
-        for (const t of H.variantes[id]) if (t.length >= 14) piezaCara(caras, t, Jf); else piezaAcc(acc, t, Jf);
-        const decorations = [caras.salida(DEF_CARA), acc.salida({ sortOffsetY: 0, innerZ: 0 })].filter(Boolean);
+        const caras = new Registro("Cara"), acc = new Registro("Accesorio"), vent = new Registro("Ventana");
+        for (const t of H.variantes[id]) if (t.length < 14) piezaAcc(acc, t, Jf); else if (t[14] === 1) piezaVentana(vent, t, Jf); else piezaCara(caras, t, Jf);
+        const decorations = [caras.salida(DEF_CARA), acc.salida({ sortOffsetY: 0, innerZ: 0 }), vent.salida(DEF_CARA)].filter(Boolean);
         prefabs[nombre] = { class: "Casa", config, decorations };
-        pv = { nombre, config, nPiezas: caras.n + acc.n, nSp: config.sp ? config.sp.length / 3 : 0 }; porVariante.set(id, pv);
+        pv = { nombre, config, nPiezas: caras.n + acc.n, nVent: vent.n, nSp: config.sp ? config.sp.length / 3 : 0 }; porVariante.set(id, pv);
       }
-      nTiles += pv.nPiezas; nSombraPts += pv.nSp;
+      nTiles += pv.nPiezas; nVentanas += pv.nVent; nSombraPts += pv.nSp;
       const ent = { name: "Casa" + (n + 1), x: r2(fx), y: r2(fy), prefab: pv.nombre }, cfg = {};
       // lo que esta casa tiene distinto de su prefab: su clase de objeto, o el colisionador del lote (si sus cajas no dan uno)
       if (o.kind !== pv.config.k) cfg.k = o.kind;
@@ -407,15 +417,15 @@ const Exportar = (() => {
     progreso("piso: gzip", .965); await espera();
     archivos.push(["piso.bin.gz", await gzip(piso)]);
     // ---------- 8. meta y la escena
-    const nDecoraciones = nTiles + nGrafitis + nPiezasArboles + nPropsDeco + cables.n + lineas.n;
+    const nDecoraciones = nTiles + nVentanas + nGrafitis + nPiezasArboles + nPropsDeco + cables.n + lineas.n;
     const meta = { packageFormat: FORMATO, editor: "Editor de Barrios", fecha: new Date().toISOString(), seed: B.SEED, knobs: { ...C },
       MW, MH, MG: W.MG || 0, WW, WH, SF, K, SYN, CZ, GC, CW, CH: CHh, WG: WGc, HG: HGc, PW: PWc, PH: PHc, NS, CELL, PXM: 13.5, pisoPartes: offs,
       // la escena: su archivo; las hojas del barrio (img/<nombre>.png|json); cuántos flowfields de peatones (ff_peaton0..)
-      escena: carpeta + ".scene.json", hojas, hojasCaras, peatones: targets.length,
+      escena: carpeta + ".scene.json", hojas, hojasCaras, hojasVentanas, peatones: targets.length,
       // (skew: 1 siempre: las casas van por caras)
       skew: 1,
       // cuántos de cada cosa (para dimensionar los pools): entidades, prefabs y las decoraciones que pone la escena al cargar
-      nCasas, nPrefabsCasas, nTiles, nGrafitis, nSombraPts, nArboles, nPrefabsArboles, nPiezasArboles, nProps: props.length, nPropsSolidos, nPropsDeco,
+      nCasas, nPrefabsCasas, nTiles, nVentanas, nGrafitis, nSombraPts, nArboles, nPrefabsArboles, nPiezasArboles, nProps: props.length, nPropsSolidos, nPropsDeco,
       // (los que circulan y las chatarras: la escena da a cada clase de auto su pool justo; WeedJS no pasa de 65 535 entidades)
       // (y los patrulleros: cada uno lleva dos luces más, las de su baliza)
       nAutos: autos.length, nAutosM: autos.filter(a => a.moving && a.color !== "burnt").length, nChatarras: autos.filter(a => a.color === "burnt").length, nPoli: autos.filter(a => a.color === "poli").length,

@@ -94,6 +94,22 @@ const Caras = (() => {
     return (a >>> 0).toString(36) + "." + (b >>> 0).toString(36) + "." + T.w + "x" + T.h; }
   const hashD = (d) => { let a = 0x811c9dc5; for (let i = 0; i < d.length; i++) a = Math.imul(a ^ (d[i] | 0), 16777619); return a >>> 0; };
 
+  // ---------- la ventana prendida: el vidrio de una ventana en un color cálido, como con una luz adentro (va a la hoja «ventanas», que
+  // WeedJS dibuja sin luz: unshaded), más claro donde el vidrio era más claro (el reflejo, arriba); la cortina, más pareja y clara.
+  // val(x, y): 0 nada, 1 vidrio, 2 cortina; lum(x, y): la luminancia del dibujo (0 a 255). Recortada a lo que tiene; null si casi no
+  // hay vidrio
+  const CALIDO = [[214, 132, 58], [255, 214, 140]], CORTINA = [255, 226, 180];
+  function panel(w, h, val, lum) {
+    let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (val(x, y)) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (n < 6) return null;
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, d = new Uint8ClampedArray(bw * bh * 4);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const v = val(x, y); if (!v) continue;
+      const o = ((y - y0) * bw + x - x0) * 4, t = Math.max(0, Math.min(1, (lum(x, y) - 30) / 140));
+      const c = v === 2 ? CORTINA.map(k => k * (.82 + .18 * t)) : [0, 1, 2].map(k => CALIDO[0][k] + (CALIDO[1][k] - CALIDO[0][k]) * t);
+      d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+    return { T: { w: bw, h: bh, d }, x0, y0, w: bw, h: bh };
+  }
   // ---------- dónde se puede pintar (paredes.js pone ahí grafitis y carteles, casa por casa): en celdas de CELDA texeles, lo liso
   // de cada pared que llega al piso: del color de la pared (sin aberturas, carteles, murales ni pintadas), entre 0,25 y 3,4 m, y
   // sin nada de la casa adelante. El color de la pared es la mediana de la textura; un pixel es pared si está a menos de lo que se
@@ -228,7 +244,7 @@ const Caras = (() => {
   // entries: las claves del catálogo (cada una con su rumbo spec.a). Devuelve { piezas: [{nombre, T, x0, y0, w, h}],
   // variantes: { id: [[cuadro, dx, dy, sx, sy, kx, ky, tinte, sortDy, innerZ(, nx, ny, nz, z)], …] }, pies: { id: {foot, casters} } }
   function hornear(entries, DET, progreso = () => {}) {
-    const TILE = Math.round(128 * DET), disenos = new Map(), texturas = new Map(), piezas = [], variantes = {}, pies = {}, ranurasDe = {};
+    const TILE = Math.round(128 * DET), disenos = new Map(), texturas = new Map(), piezas = [], piezasV = [], variantes = {}, pies = {}, ranurasDe = {};
     const st = { caras: 0, lisas: 0, material: 0, compartidas: 0, propias: 0, accesorios: 0, repetidas: 0 };
     // una textura deduplicada, cortada en piezas de hasta cu × cv px (TILE), más 1 px de solape: su grilla de cuadros
     const hashDe = (T) => T.hsh ?? (T.hsh = hash(T));
@@ -248,15 +264,16 @@ const Caras = (() => {
         for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (T.d[(y * T.w + x) * 4 + 3]) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
         if (a1 < 0) continue;
         const nom = prefijo + id + "_" + (x0 / cu) + "_" + (y0 / cv), px0 = a0, py0 = b0, pw = a1 - a0 + 1, ph = b1 - b0 + 1;
-        const hp = hashPieza(T, px0, py0, pw, ph); let nombre = porContenido.get(hp);
-        if (!nombre) { nombre = nom; piezas.push({ nombre, T, x0: px0, y0: py0, w: pw, h: ph }); porContenido.set(hp, nombre); st["px_" + prefijo] = (st["px_" + prefijo] || 0) + pw * ph; } else st.repetidas++;
+        // (las ventanas prendidas, a su hoja: "ventanas")
+        const hp = (prefijo === "v" ? "v|" : "") + hashPieza(T, px0, py0, pw, ph); let nombre = porContenido.get(hp);
+        if (!nombre) { nombre = nom; (prefijo === "v" ? piezasV : piezas).push({ nombre, T, x0: px0, y0: py0, w: pw, h: ph }); porContenido.set(hp, nombre); st["px_" + prefijo] = (st["px_" + prefijo] || 0) + pw * ph; } else st.repetidas++;
         grid.push({ nombre, x0: px0, y0: py0, w: pw, h: ph }); }
       e = { id, w: T.w, h: T.h, grid }; texturas.set(hsh, e); return e;
     }
     // la mancha de abajo de una pared de material compartido, en una tira de BANDA_W m que se repite a lo largo: el alfa de cuánto
     // oscurece (oscurecer por f es tapar con negro de alfa 1 − f): la humedad (Tex.humidity) y la sombra del piso (la de textura(): 20 %
     // al pie, nada a 0,7 m). Se hornea en lo dibujado (el zócalo, las puertas); el fondo es un patrón, sin manchas
-    const BANDA_W = 4, BANDAS = new Map(), FACHADAS = new Map();
+    const BANDA_W = 4, BANDAS = new Map(), FACHADAS = new Map(), PANELES = new Map();
     function banda(key, hm, alfa) { let B = BANDAS.get(key); if (B) return B;
       const w = Math.round(BANDA_W * R3.TD), h = Math.max(1, Math.round(hm * R3.TD)), d = new Uint8ClampedArray(w * h * 4), a = alfa(w, h);
       for (let k = 0; k < w * h; k++) d[k * 4 + 3] = Math.round(Math.min(1, Math.max(0, a[k])) * 255);
@@ -390,6 +407,19 @@ const Caras = (() => {
           st.propias++; let T = D.tex.get(fi); if (!T) { if (F0.tex) aplicarCapas(F0.tex); T = textura(F0); D.tex.set(fi, T); }
           sub.push({ T, O: F.O, E1: F.E1, E2: F.E2, tinte: hexDe(L.map(v => v / G * 255)), girable: !F.tri, tri: F.tri, clave: fi, principal: !F.tri, pre: "p" });
         }
+        // las ventanas prendidas: el vidrio de cada ventana que la casa pintó en esta cara (Tex.vidrio) y el de cada pieza de fachada que es
+        // una ventana (t.blits, en una pared de material), cada uno su pieza, en el plano de la cara y encima de la ventana (innerZ 3)
+        if (F0.tex && !F0.tri) { const Tf = F0.tex;
+          (Tf.vid && Tf.vidrios || []).forEach((R, k) => { const key = "v:" + fi + ":" + k; let P = D.tex.get(key);
+            if (P === undefined) { const [rx0, ry0, rx1, ry1] = R;
+              P = panel(rx1 - rx0, ry1 - ry0, (x, y) => Tf.vid[(ry0 + y) * Tf.w + rx0 + x], (x, y) => { const i = ((ry0 + y) * Tf.w + rx0 + x) * 4; return .3 * Tf.d[i] + .59 * Tf.d[i + 1] + .11 * Tf.d[i + 2]; });
+              if (P) { P.x0 += rx0; P.y0 += ry0; } D.tex.set(key, P); }
+            if (P) { st.ventanas = (st.ventanas || 0) + 1;
+              sub.push({ T: P.T, O: add(F.O, add(sc3(F.E1, P.x0 / Tf.w), sc3(F.E2, P.y0 / Tf.h))), E1: sc3(F.E1, P.w / Tf.w), E2: sc3(F.E2, P.h / Tf.h), tinte: 0xffffff, girable: true, clave: key, pre: "v", iz: IZ.ventana }); } });
+          if (desc) for (const b of Tf.blits || []) { const vd = R3.vidrioDecal(b.name); if (!vd) continue; const im = R3.DECALS[b.name], key = "vd:" + b.name; let P = PANELES.get(key);
+            if (P === undefined) { P = panel(im.w, im.h, (x, y) => vd[y * im.w + x], (x, y) => { const i = (y * im.w + x) * 4; return .3 * im.d[i] + .59 * im.d[i + 1] + .11 * im.d[i + 2]; }); PANELES.set(key, P); }
+            if (P) { st.ventanas = (st.ventanas || 0) + 1; const kx = b.w / im.w, ky = b.h / im.h;
+              sub.push({ T: P.T, O: add(F.O, add(sc3(F.E1, (b.x + P.x0 * kx) / Tf.w), sc3(F.E2, (b.y + P.y0 * ky) / Tf.h))), E1: sc3(F.E1, P.w * kx / Tf.w), E2: sc3(F.E2, P.h * ky / Tf.h), tinte: 0xffffff, girable: true, clave: key, pre: "v", iz: IZ.ventana }); } } }
         // el contorno de las caras de color liso y de los techos de material (las de dibujo propio lo traen en su textura): una
         // tira de GROSOR px de textura por dentro de cada borde, del color de la cara llevado a su oscuro (como contorno()), con
         // la textura blanca del motor. Cada parte de la casa lleva el suyo, como cada hoja de un árbol: también las caras chicas
@@ -464,7 +494,7 @@ const Caras = (() => {
         for (const g of T.grid) {
           const cu = g.x0 + g.w / 2, cv = g.y0 + g.h / 2, P = add(q.O, add(sc3(q.E1, cu / T.w), sc3(q.E2, cv / T.h))), p = J(P);
           const q0 = add(q.O, add(sc3(q.E1, g.x0 / T.w), sc3(q.E2, g.y0 / T.h))), da = J(sc3(q.E1, g.w / T.w)), db = J(sc3(q.E2, g.h / T.h)), j0 = J(q0);
-          tiles.push({ rank: r, cuadro: g.nombre, p, sx, sy, kx, ky, tn: q.tinte, iz: q.iz || IZ.cara, suelo: it.suelo, borde: !!q.borde, bk: q.bk, n: it.F.n, z: P[2], el: it.el, pre: q.pre,
+          tiles.push({ rank: r, cuadro: g.nombre, p, sx, sy, kx, ky, tn: q.tinte, iz: q.iz || IZ.cara, suelo: it.suelo, borde: !!q.borde, bk: q.bk, n: it.F.n, z: P[2], el: it.el, pre: q.pre, ventana: q.pre === "v",
             poli: q.tri ? [j0, [j0[0] + da[0], j0[1] + da[1]], [j0[0] + db[0], j0[1] + db[1]]] : [j0, [j0[0] + da[0], j0[1] + da[1]], [j0[0] + da[0] + db[0], j0[1] + da[1] + db[1]], [j0[0] + db[0], j0[1] + db[1]]] });
         }
       }
@@ -480,13 +510,13 @@ const Caras = (() => {
       ranurasDe[e.id] = ranuras(cands, todas, todas.map(t => caja(t.poli)), rank);
       const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4;
       // piezas en el mundo, por clase (cuántas casas usan esta variante: e.n)
-      for (const t of todas) { const k = "p_" + (t.acc ? "accesorio" : t.borde ? "borde" + (t.bk ? "_" + t.bk : "") : t.cuadro === "_white" ? "liso" : t.pre === "m" ? "fondo" : t.pre === "d" ? "dibujo" : t.pre === "f" ? "fachada" : t.pre === "r" ? "techo" : "propia"); st[k] = (st[k] || 0) + (e.n || 1); }
+      for (const t of todas) { const k = "p_" + (t.acc ? "accesorio" : t.borde ? "borde" + (t.bk ? "_" + t.bk : "") : t.cuadro === "_white" ? "liso" : t.pre === "m" ? "fondo" : t.pre === "d" ? "dibujo" : t.pre === "f" ? "fachada" : t.pre === "r" ? "techo" : t.pre === "v" ? "ventana" : "propia"); st[k] = (st[k] || 0) + (e.n || 1); }
       // cada pieza: [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y, tinte, y de orden (la de su
-      // cara: px de mundo desde el origen de la casa), innerZ(, normal x, y, z (m del mundo, ya girada), altura del centro (m))]; sin
-      // normal, un accesorio. El lugar y la y de orden sin redondear: el exportador los pasa al pie de la casa (y redondea igual las de un
-      // mismo plano, así la y de orden les queda igual)
+      // cara: px de mundo desde el origen de la casa), innerZ(, normal x, y, z (m del mundo, ya girada), altura del centro (m)(, 1: una
+      // ventana prendida, de la hoja «ventanas»))]; sin normal, un accesorio. El lugar y la y de orden sin redondear: el exportador los pasa
+      // al pie de la casa (y redondea igual las de un mismo plano, así la y de orden les queda igual)
       variantes[e.id] = todas.map(t => { const v = [t.cuadro, t.p[0], t.p[1], r4(t.sx), r4(t.sy), r4(t.kx), r4(t.ky), t.tn, t.suelo, t.iz];
-        if (t.n) v.push(r2(t.n[0]), r2(t.n[1]), r2(t.n[2]), r2(t.z)); return v; });
+        if (t.n) v.push(r2(t.n[0]), r2(t.n[1]), r2(t.n[2]), r2(t.z)); if (t.ventana) v.push(1); return v; });
       // el pie de la casa (de donde cuelgan el colisionador y la sombra): el punto más al frente de las cajas apoyadas
       let foot = [0, 0], fy = 1e9;
       for (const cs of D.casters) { if (cs.c[2] - cs.h[2] > .3) continue;
@@ -497,7 +527,7 @@ const Caras = (() => {
         puertas: D.puertas.map(([a, b]) => ({ a: rot(c, s, [a, D.frenteY, 0]), b: rot(c, s, [b, D.frenteY, 0]), afuera: rot(c, s, [0, -1, 0]) })) };
     });
     } finally { Houses.setKit(false); }
-    return { piezas, variantes, pies, ranuras: ranurasDe, nTexturas: texturas.size, nDisenos: disenos.size, st };
+    return { piezas, piezasV, variantes, pies, ranuras: ranurasDe, nTexturas: texturas.size, nDisenos: disenos.size, st };
   }
   // las ranuras de una variante: para cada pared candidata, sus celdas libres y lo que paredes.js necesita para poner una pieza encima:
   // O (px de mundo desde el origen de la casa), a y b (px por texel a lo largo y hacia abajo), el tamaño en texeles, la y de orden de la
