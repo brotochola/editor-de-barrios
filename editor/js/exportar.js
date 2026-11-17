@@ -130,11 +130,17 @@ const Exportar = (() => {
     console.log("caras:", H.nDisenos, "diseños,", H.nTexturas, "texturas,", H.piezas.length, "piezas en", hojasCaras, "hojas,", Object.keys(H.variantes).length, "variantes", JSON.stringify(H.st));
     // ---------- 2. casas: cada variante (diseño + rumbo) es un prefab con sus caras, relativas al pie; cada casa, una entidad en su pie
     // (el punto más al frente de las cajas apoyadas: de ahí cuelgan el colisionador y la sombra) con sus grafitis
-    // una pieza de caras.js: [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y, tinte,
-    // y de orden (respecto de la pieza), innerZ(, normal x, y, z (m del mundo, ya girada), altura del centro (m))]; sin normal, un accesorio
-    const piezaCara = (R, t, Jf) => R.agregar(cuadroDe(t[0]), { x: r2(t[1] - Jf[0]), y: r2(t[2] - Jf[1]), scaleX: t[3], scaleY: t[4], skewX: t[5], skewY: t[6], tint: t[7],
-      sortOffsetY: t[8], innerZ: t[9], faceNormalX: r2(t[10]), faceNormalY: r2(K * t[10] - t[11]), faceNormalZ: r2(t[12]), faceHeight: r1(t[13] * SF) });
-    const piezaAcc = (R, t, Jf) => R.agregar(cuadroDe(t[0]), { x: r2(t[1] - Jf[0]), y: r2(t[2] - Jf[1]), scaleX: t[3], scaleY: t[4], sortOffsetY: t[8], innerZ: t[9] });
+    // una pieza de caras.js (o de paredes.js): [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y,
+    // tinte, y de orden (la de su plano: px de mundo desde el origen de la casa), innerZ(, normal x, y, z (m del mundo, ya girada), altura
+    // del centro (m)(, alfa))]; sin normal, un accesorio. El lugar, relativo al pie; sortOffsetY, relativo a la pieza: la y de orden del
+    // plano llevada al pie y redondeada antes de restar, así todas las piezas de un mismo plano quedan con la misma (y + sortOffsetY) y
+    // las ordena innerZ
+    const lugar = (t, Jf) => { const x = r2(t[1] - Jf[0]), y = r2(t[2] - Jf[1]); return { x, y, so: r2(r2(t[8] - Jf[1]) - y) }; };
+    const cara = (t, Jf) => { const L = lugar(t, Jf);
+      return { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], skewX: t[5], skewY: t[6], tint: t[7], sortOffsetY: L.so, innerZ: t[9],
+        faceNormalX: r2(t[10]), faceNormalY: r2(K * t[10] - t[11]), faceNormalZ: r2(t[12]), faceHeight: r1(t[13] * SF) }; };
+    const piezaCara = (R, t, Jf) => R.agregar(cuadroDe(t[0]), cara(t, Jf));
+    const piezaAcc = (R, t, Jf) => { const L = lugar(t, Jf); R.agregar(cuadroDe(t[0]), { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], sortOffsetY: L.so, innerZ: t[9] }); };
     const DEF_CARA = { skewX: 0, skewY: 0, tint: 0xffffff, sortOffsetY: 0, innerZ: 0 };
     const porVariante = new Map(); let nTiles = 0, nGrafitis = 0;
     B.objs.forEach((o, n) => {
@@ -162,8 +168,7 @@ const Exportar = (() => {
       // grafitis, firmas, carteles y enredaderas de esta casa (no del diseño: así no se repiten en cada casa igual), encima de su pared
       if (PAR) { const g = PAR.poner(H.ranuras[id], o.x0, o.y0, sp.t, W.wealthAt(o.x0, o.y0));
         if (g) { const R = new Registro("Grafiti");
-          for (const t of g) R.agregar(t[0], { x: r2(t[1] - Jf[0]), y: r2(t[2] - Jf[1]), scaleX: t[3], scaleY: t[4], skewX: t[5], skewY: t[6], tint: t[7], sortOffsetY: t[8], innerZ: t[9],
-            faceNormalX: r2(t[10]), faceNormalY: r2(K * t[10] - t[11]), faceNormalZ: r2(t[12]), faceHeight: r1(t[13] * SF), alpha: t[14] });
+          for (const t of g) R.agregar(t[0], { ...cara(t, Jf), alpha: t[14] });
           ent.decorations = [R.salida({ skewX: 0, skewY: 0, alpha: 1 })]; nGrafitis += R.n; } }
       entidades.push(ent);
     });
