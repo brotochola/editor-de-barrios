@@ -12,38 +12,14 @@
 //                                 META del paquete. Por ejemplo --knob ancho=1.6 para calles y veredas más anchas
 // Se abre el editor con la semilla y los knobs de la receta, así que sale el mismo barrio salvo lo que haya cambiado en el código del
 // editor. Al final dice qué archivos cambiaron contra el paquete que ya estaba en la carpeta y cuánto tardó.
-const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
+const fs = require('fs'), path = require('path');
 const { playwright } = require('./playwright.js');
+const { leerZip, escribirPaquete } = require('./paquete.js');
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 && i + 1 < args.length ? args[i + 1] : d; }, hay = (k) => args.includes('--' + k);
 const KNOBS = args.flatMap((a, i) => a === '--knob' && i + 1 < args.length ? [args[i + 1]] : []);
 const DIR = args[0], R = path.join(__dirname, '..'), URL0 = arg('url', 'http://127.0.0.1:8010').replace(/\/$/, ''), SAL = arg('sal', null);
 const RECETA = DIR ? path.join(R, 'barrios', DIR + '.json') : null;
 const seg = (t0) => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
-// lo que es del paquete en la carpeta de salida (lo único que se compara y se borra si sobra)
-const DEL_PAQUETE = /^(img\/[^/]+\.(png|json)|ff_[^/]+\.bin|[^/]+\.scene\.json|meta\.js|[^/]+\.bin\.gz)$/;
-
-// el zip del exportador (zip sin compresión o deflate, sin extras): [[nombre, Buffer]]
-function leerZip(b) {
-  const out = []; let p = 0;
-  while (p + 30 <= b.length && b.readUInt32LE(p) === 0x04034b50) {
-    const m = b.readUInt16LE(p + 8), size = b.readUInt32LE(p + 18), n = b.readUInt16LE(p + 26), x = b.readUInt16LE(p + 28);
-    const nombre = b.toString('utf8', p + 30, p + 30 + n), crudo = b.subarray(p + 30 + n + x, p + 30 + n + x + size);
-    out.push([nombre, m === 8 ? zlib.inflateRawSync(crudo) : Buffer.from(crudo)]); p += 30 + n + x + size;
-  }
-  return out;
-}
-const huella = (b) => crypto.createHash('sha1').update(b).digest('hex');
-// lo que cambia siempre al exportar y no es un cambio: la fecha del META
-function sinFecha(nombre, b) {
-  if (nombre !== 'meta.js') return b;
-  return Buffer.from(b.toString('utf8').replace(/"fecha":"[^"]*",?/, '').replace(/,\}/, '}'));
-}
-// los archivos de una carpeta, con su ruta relativa (con /)
-function archivosDe(d, rel = '') {
-  if (!fs.existsSync(d)) return [];
-  return fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? archivosDe(path.join(d, e.name), rel + e.name + '/') : [rel + e.name]);
-}
-
 (async () => {
   if (!DIR || DIR.startsWith('--') || !SAL || !fs.existsSync(RECETA)) {
     const recetas = fs.readdirSync(path.join(R, 'barrios')).filter(n => n.endsWith('.json')).map(n => n.replace(/\.json$/, ''));
@@ -81,18 +57,8 @@ function archivosDe(d, rel = '') {
   console.log(`exportado en ${seg(t1)}: ${archivos.length} archivos, ${(trozos.reduce((a, c) => a + c.length, 0) / 1048576).toFixed(1)} MB de zip`);
   if (errores.length) console.log('errores en el editor:\n' + errores.slice(0, 6).join('\n'));
 
-  // desempaquetar en la carpeta y contar qué cambió contra el paquete que había
-  const dest = path.resolve(SAL), iguales = [], cambiaron = [], nuevos = [];
-  for (const [nombre, data] of archivos) {
-    const rel = nombre.replace(/^[^/]+\//, ''), f = path.join(dest, rel);
-    if (!fs.existsSync(f)) nuevos.push(`${rel} (${data.length})`);
-    else { const v = fs.readFileSync(f); (huella(sinFecha(rel, v)) === huella(sinFecha(rel, data)) ? iguales : cambiaron).push(`${rel} (${v.length} → ${data.length})`); }
-    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data);
-  }
-  // lo del paquete de antes que el exportador ya no escribe (menos hojas de caras, menos destinos de peatones) no puede quedar colgado
-  const hechos = new Set(archivos.map(([n]) => n.replace(/^[^/]+\//, '')));
-  const sobran = archivosDe(dest).filter(n => DEL_PAQUETE.test(n) && !hechos.has(n));
-  for (const n of sobran) fs.unlinkSync(path.join(dest, n));
+  // desempaquetar en la carpeta y contar qué cambió contra el paquete que había (lo que ya no viene se borra)
+  const dest = path.resolve(SAL), { iguales, cambiaron, nuevos, sobran } = escribirPaquete(dest, archivos);
   console.log(`en ${dest}`);
   console.log(`iguales (${iguales.length}): ${iguales.map(s => s.split(' ')[0]).join(', ')}`);
   console.log(`cambiaron (${cambiaron.length}):\n  ${cambiaron.join('\n  ')}`);
