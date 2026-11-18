@@ -286,6 +286,8 @@ const R3 = (() => {
       minx = Math.floor((minx - PAD) / SS) * SS; miny = Math.floor((miny - PAD) / SS) * SS;
       let W = Math.ceil(maxx + PAD - minx), H = Math.ceil(maxy + PAD - miny); W += (SS - W % SS) % SS; H += (SS - H % SS) % SS;
       const N = W * H, zb = new Float32Array(N).fill(Infinity), col = new Float32Array(N * 3), fi = new Int32Array(N).fill(-1), pos = new Float32Array(N * 3);
+      // con mapas: el lugar de cada muestra en su cara (u, v), para su borde de adentro
+      const uvS = plano ? new Float32Array(N * 2) : null;
       const J = (v) => [S * (v[0] + K * v[1]), -S * (v[2] * CZ + v[1] * SYN)];
       faces.forEach((f, idx) => {
         const a = J(f.E1), b = J(f.E2), det = a[0] * b[1] - a[1] * b[0];
@@ -308,6 +310,7 @@ const R3 = (() => {
             else { r = fc[0]; g = fc[1]; bb = fc[2]; }
             zb[k] = d; col[k * 3] = r; col[k * 3 + 1] = g; col[k * 3 + 2] = bb; fi[k] = idx;
             pos[k * 3] = f.O[0] + u * f.E1[0] + v * f.E2[0]; pos[k * 3 + 1] = f.O[1] + u * f.E1[1] + v * f.E2[1]; pos[k * 3 + 2] = f.O[2] + u * f.E1[2] + v * f.E2[2];
+            if (uvS) { uvS[k * 2] = u; uvS[k * 2 + 1] = v; }
           } }
       });
       // ---- sombras: poda en espacio de luz
@@ -352,10 +355,32 @@ const R3 = (() => {
       // ---- realce de color (más saturación y contraste)
       for (let k = 0; k < N; k++) { if (fi[k] < 0) continue; const i = k * 4, l = 0.3 * out[i] + 0.59 * out[i + 1] + 0.11 * out[i + 2];
         for (let j = 0; j < 3; j++) out[i + j] = l + (out[i + j] - l) * LIGHT.sat; }
+      // ---- con mapas, el borde de adentro de cada cara como en caras.js: GROSOR px de textura (2 a TD px/m) por dentro de sus lados, en
+      // su plano, llevado al oscuro de su color (Contorno.fuerza); una pared que llega al piso sólo en sus costados (los lados de E2), las
+      // demás caras en los cuatro. Nada donde ese lado es la silueta (del otro lado no hay casa): ahí va el anillo de afuera
+      if (plano) {
+        const th = 2 / TD, tA = Contorno.fuerza(LIGHT.outline), paso = 1.5 / S;
+        const libre = (P) => { const p = proj(P[0], P[1], P[2], S), x = Math.floor(p[0] - minx), y = Math.floor(p[1] - miny);
+          return x < 0 || y < 0 || x >= W || y >= H || fi[y * W + x] < 0; };
+        for (let k = 0; k < N; k++) { if (fi[k] < 0) continue;
+          const f = faces[fi[k]], u = uvS[k * 2], v = uvS[k * 2 + 1], L1 = Math.hypot(f.E1[0], f.E1[1], f.E1[2]), L2 = Math.hypot(f.E2[0], f.E2[1], f.E2[2]);
+          const zs = [f.O[2], f.O[2] + f.E1[2], f.O[2] + f.E2[2], f.O[2] + f.E1[2] + f.E2[2]], soloLados = Math.abs(f.n[2]) < .1 && Math.min(...zs) < .05;
+          // los lados: [distancia (m), hacia dónde se sale de la cara por él]
+          const lados = [[u * L1, [-f.E1[0] / L1, -f.E1[1] / L1, -f.E1[2] / L1]], [(1 - u) * L1, [f.E1[0] / L1, f.E1[1] / L1, f.E1[2] / L1]]];
+          if (!soloLados && !f.tri) lados.push([v * L2, [-f.E2[0] / L2, -f.E2[1] / L2, -f.E2[2] / L2]], [(1 - v) * L2, [f.E2[0] / L2, f.E2[1] / L2, f.E2[2] / L2]]);
+          let borde = false;
+          for (const [d, sale] of lados) { if (d >= th) continue;
+            const P = [pos[k * 3] + sale[0] * (d + paso), pos[k * 3 + 1] + sale[1] * (d + paso), pos[k * 3 + 2] + sale[2] * (d + paso)];
+            if (!libre(P)) { borde = true; break; } }
+          if (!borde) continue;
+          const i = k * 4, c = Contorno.oscuro(out[i], out[i + 1], out[i + 2]);
+          for (let j = 0; j < 3; j++) out[i + j] = out[i + j] * (1 - tA) + c[j] * tA;
+        }
+      }
       // ---- aristas: donde una cara tapa a otra que está más lejos (el borde del techo sobre la fachada, un tanque sobre el techo)
       // se marcan acá, a doble resolución, y se oscurecen después de la reducción: 1 px del sprite final, no medio
       const arista = new Uint8Array(N);
-      if (opt.outline !== false) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (fi[k] < 0) continue;
+      if (opt.outline !== false && !plano) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (fi[k] < 0) continue;
         for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + ox, yy = y + oy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
           const kk = yy * W + xx; if (fi[kk] >= 0 && fid[kk] !== fid[k] && zb[kk] - zb[k] > 0.3) { arista[k] = 1; break; } } }
       // ---- reducción 2x
