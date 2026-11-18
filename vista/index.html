@@ -37,6 +37,21 @@
     error('No están los bundles de WeedJS en vista/weed: corré node herramientas/traer_weed.js\n(' + e.message + ')');
     throw e;
   }
+  // ?esperar=<ms>: la abrió «Ver en WeedJS» del editor, que todavía exporta: espera un paquete exportado después de ese momento
+  // (la fecha de su meta.js), hasta 15 minutos
+  const esperar = +new URLSearchParams(location.search).get('esperar') || 0;
+  if (esperar) {
+    const fechaDe = (texto) => Date.parse((/"fecha":"([^"]*)"/.exec(texto) || [])[1] || '') || 0;
+    const estado = document.getElementById('estado');
+    for (let vuelta = 0; ; vuelta++) {
+      const texto = await fetch('./paquete/meta.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '');
+      if (fechaDe(texto) >= esperar - 1000) break;
+      if (vuelta > 450) { error('El editor no mandó el barrio (¿se pudo exportar? mirá el editor). Recargá la página para ver el último.'); throw new Error('sin paquete nuevo'); }
+      estado.textContent = `esperando el barrio del editor… ${Math.round((Date.now() - esperar) / 1000)} s`;
+      await new Promise((listo) => setTimeout(listo, 2000));
+    }
+    history.replaceState(null, '', location.pathname);
+  }
   const hay = await fetch('./paquete/meta.js', { method: 'HEAD' }).then((r) => r.ok, () => false);
   if (!hay) {
     error('No hay barrio en vista/paquete: tocá «Ver en WeedJS» en el editor, o corré\nnode herramientas/reexportar.js <barrio> --sal vista/paquete');

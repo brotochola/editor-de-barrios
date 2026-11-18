@@ -592,19 +592,19 @@
     b.disabled = false; };
   // verlo en WeedJS: el mismo paquete, mandado al servidor del editor (herramientas/servir.js lo deja en vista/paquete), y la vista de
   // WeedJS (vista/: las casas, los árboles, los objetos y los faroles con la luz de WeedJS, sin autos ni gente) en otra pestaña. La
-  // pestaña se abre con el click (abierta después de exportar, el navegador la bloquea) y va a la vista cuando el paquete llegó
+  // pestaña se abre con el click (abierta después de exportar, el navegador la bloquea) y sin opener, en su propio proceso: como hija
+  // del editor compartía su memoria con el barrio armado y la exportación, y la pestaña del editor se caía. La vista espera sola a que
+  // llegue un paquete exportado después del click (?esperar)
   $("bWeed").onclick = async () => {
     const b = $("bWeed"); if (b.disabled || !lastB) return; b.disabled = true; const L = $("load"); L.style.display = "block";
-    const pestana = window.open("about:blank", "vista-weedjs");
+    window.open("../vista/?esperar=" + Date.now(), "_blank", "noopener");
     try { const r = await Exportar.exportar(lastB, atlasImg, F, (m) => { L.textContent = "para WeedJS: " + m; });
       L.textContent = "para WeedJS: mandando el paquete";
       let resp; try { resp = await fetch("../vista/paquete", { method: "POST", body: r.zip }); }
       catch (e) { throw new Error("el servidor no lo recibió (¿el editor está servido con node herramientas/servir.js?)"); }
       if (!resp.ok) throw new Error(resp.status === 404 || resp.status === 405 ? "este servidor no recibe paquetes: serví el editor con node herramientas/servir.js" : await resp.text());
-      const vista = new URL("../vista/", location.href).href;
-      if (pestana && !pestana.closed) pestana.location.href = vista; else window.open(vista, "vista-weedjs");
-      L.textContent = "en WeedJS: vista/"; setTimeout(() => L.style.display = "none", 4000); }
-    catch (e) { console.error(e); L.textContent = "no se pudo ver en WeedJS: " + e.message; if (pestana && !pestana.closed) pestana.close(); }
+      L.textContent = "en WeedJS: la vista lo abre en su pestaña"; setTimeout(() => L.style.display = "none", 4000); }
+    catch (e) { console.error(e); L.textContent = "no se pudo ver en WeedJS: " + e.message; }
     b.disabled = false; };
   $("bPanel").onclick = () => $("panel").classList.toggle("hide");
   $("bRotL").onclick = () => rotateBy(-6); $("bRotR").onclick = () => rotateBy(6); $("bN").onclick = () => { yawT = 0; };
