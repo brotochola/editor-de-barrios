@@ -23,6 +23,21 @@ pasó a ese demo; este repo es sólo el editor.
    knob (y queda en la receta); `--con-ventana` muestra el navegador. Un barrio entero tarda unos minutos y sale igual byte a byte si
    el código no cambió.
 
+## Verlo en WeedJS
+
+**👁 WeedJS** exporta el barrio y lo abre en otra pestaña tal como lo dibuja WeedJS (`vista/`): las casas con sus caras y la luz de
+WeedJS (el sol, sus sombras, la autosombra, los faroles de noche), los grafitis, las ventanas prendidas, los árboles con su sombra, los
+objetos y los cables. Sin autos, sin gente y con el piso de un gris parejo: es para mirar lo que exporta el editor, no la escena del demo.
+
+- Necesita el editor servido con `herramientas/servir.js` (recibe el paquete y lo deja en `vista/paquete`) y los bundles de WeedJS en
+  `vista/weed`: `node herramientas/traer_weed.js [carpeta de WeedJS]` los copia de su `dist/` (sin tocar ese repo; otra vez cuando WeedJS
+  cambia). Las dos carpetas quedan fuera de git.
+- En la vista: arrastrar, la rueda o WASD mueven la cámara; Z y X la hora; J salta a mediodía, tarde, noche y amanecer; H esconde el
+  cartel. En la URL: `?hora=21`, `?foco=x,y`, `?zoom=3`, `?backend=webgpu`, `?debug=1` (el panel de WeedJS).
+- Sin el botón: `node herramientas/reexportar.js parquechas --sal vista/paquete` y abrir `/vista/`.
+- Una foto sin abrir el navegador: `node herramientas/foto_vista.js --sal foto.png --foco x,y --zoom 3 --hora 15` (con el Chrome
+  instalado y su placa).
+
 ## El paquete
 
 `FORMATO.md` lo cuenta entero. En corto:
@@ -156,6 +171,8 @@ las hojas originales con su JSON. `node herramientas/hojas.js` las junta en `edi
 | --- | --- |
 | `node herramientas/servir.js [puerto]` | sirve el repo (8000 si no se dice) |
 | `node herramientas/reexportar.js <barrio> --sal <carpeta>` | el paquete de un barrio, sin manos (ver «Exportar») |
+| `node herramientas/traer_weed.js [carpeta de WeedJS]` | los bundles de WeedJS para la vista (ver «Verlo en WeedJS») |
+| `node herramientas/foto_vista.js --sal foto.png [--foco x,y --zoom 3 --hora 15]` | una foto de la vista de WeedJS |
 | `node herramientas/hojas.js` | las hojas de objetos y la de fachadas (con el editor servido en el 8010) |
 | `node herramientas/objetos.js` | el catálogo de objetos del editor |
 | `node herramientas/catastro.js` | lotes y fotos de fachada del catastro de la Ciudad, para copiar una cuadra real |
