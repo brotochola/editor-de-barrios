@@ -27,13 +27,15 @@ pasó a ese demo; este repo es sólo el editor.
 
 **👁 WeedJS** exporta el barrio y lo abre en otra pestaña tal como lo dibuja WeedJS (`vista/`): las casas con sus caras y la luz de
 WeedJS (el sol, sus sombras, la autosombra, los faroles de noche), los grafitis, las ventanas prendidas, los árboles con su sombra, los
-objetos y los cables. Sin autos, sin gente y con el piso de un gris parejo: es para mirar lo que exporta el editor, no la escena del demo.
+objetos y los cables, sobre el piso que exporta el editor, dibujado con el shader de la escena Buenos Aires del demo. Sin autos y sin
+gente: es para mirar lo que exporta el editor, no la escena del demo.
 
-- Necesita el editor servido con `herramientas/servir.js` (recibe el paquete y lo deja en `vista/paquete`) y los bundles de WeedJS en
-  `vista/weed`: `node herramientas/traer_weed.js [carpeta de WeedJS]` los copia de su `dist/` (sin tocar ese repo; otra vez cuando WeedJS
-  cambia). Las dos carpetas quedan fuera de git.
-- En la vista: arrastrar, la rueda o WASD mueven la cámara; Z y X la hora; J salta a mediodía, tarde, noche y amanecer; H esconde el
-  cartel. En la URL: `?hora=21`, `?foco=x,y`, `?zoom=3`, `?backend=webgpu`, `?debug=1` (el panel de WeedJS).
+- Necesita el editor servido con `herramientas/servir.js` (recibe el paquete y lo deja en `vista/paquete`) y lo de WeedJS en `vista/weed`:
+  `node herramientas/traer_weed.js [carpeta de WeedJS]` copia los bundles de su `dist/` y el shader del piso de su demo
+  (`demos/buenosAiresScene/floor.frag` y `.wgsl`), sin tocar ese repo; otra vez cuando WeedJS cambia. Las dos carpetas quedan fuera de git.
+- En la vista: la cámara libre de WeedJS (WASD o las flechas, la rueda hacia el puntero; el mundo siempre llena la pantalla), y además
+  arrastrar y pellizcar; Z y X la hora; J salta a mediodía, tarde, noche y amanecer; H esconde el cartel. En la URL: `?hora=21`,
+  `?foco=x,y`, `?zoom=3`, `?backend=webgpu`, `?debug=1` (el panel de WeedJS).
 - Sin el botón: `node herramientas/reexportar.js parquechas --sal vista/paquete` y abrir `/vista/`.
 - Una foto sin abrir el navegador: `node herramientas/foto_vista.js --sal foto.png --foco x,y --zoom 3 --hora 15` (con el Chrome
   instalado y su placa).

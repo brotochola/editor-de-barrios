@@ -52,9 +52,12 @@
     }
     history.replaceState(null, '', location.pathname);
   }
-  const hay = await fetch('./paquete/meta.js', { method: 'HEAD' }).then((r) => r.ok, () => false);
+  const existe = (ruta) => fetch(ruta, { method: 'HEAD' }).then((r) => r.ok, () => false);
+  const [hay, piso] = await Promise.all([existe('./paquete/meta.js'), existe('./weed/floor.frag')]);
   if (!hay) {
     error('No hay barrio en vista/paquete: tocá «Ver en WeedJS» en el editor, o corré\nnode herramientas/reexportar.js <barrio> --sal vista/paquete');
+  } else if (!piso) {
+    error('No está el shader del piso en vista/weed: corré node herramientas/traer_weed.js (lo trae del demo de WeedJS)');
   } else {
     try {
       const juego = new WEED.GameEngine({ autoResize: true, debug });

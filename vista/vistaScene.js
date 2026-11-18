@@ -1,8 +1,9 @@
 // La vista de WeedJS del Editor de Barrios: el barrio exportado (vista/paquete, en el formato de FORMATO.md) como se ve en WeedJS,
 // con el bundle de vista/weed. Sólo lo que hace a cómo queda el barrio: las casas (sus caras, con la luz de WeedJS: el sol, sus
 // sombras y la autosombra), los grafitis, las ventanas que se prenden de noche, los árboles con su sombra, los objetos, los cables y
-// los faroles. Sin autos, sin gente y sin el piso del juego (el piso es un gris parejo). No es la escena Buenos Aires del demo de
-// WeedJS: es para mirar lo que exporta el editor.
+// los faroles, sobre el piso que exporta el editor (piso.bin.gz), dibujado con el shader de la escena Buenos Aires del demo de WeedJS
+// (vista/weed/floor.frag y floor.wgsl, que copia herramientas/traer_weed.js). Sin autos y sin gente: no es la escena del demo, es
+// para mirar lo que exporta el editor. La cámara es la libre de WeedJS (WASD o las flechas, la rueda), más arrastrar y pellizcar.
 //
 // Es una escena de WeedJS: no importa el motor (WEED es global en cada hilo de WeedJS). Lo que lee el paquete corre en preload, en
 // la página; los hilos de WeedJS sólo reciben lo que cada entidad necesita en su config.
@@ -11,7 +12,7 @@
 import { META } from './paquete/meta.js';
 import { HOJAS } from '../img/objetos/hojas.js';
 
-const { Scene, GameObject, SpriteRenderer, ShadowCaster, LightEmitter, Decoration, DecorationComponent, Camera, Keyboard, Mouse, Sun } = WEED;
+const { Scene, GameObject, SpriteRenderer, ShadowCaster, LightEmitter, Decoration, DecorationComponent, Camera, Keyboard, Mouse, Sun, Layer, SharedResource } = WEED;
 
 const param = (clave, porDefecto) => { const v = WEED.params?.get(clave); return v != null && v !== '' && Number.isFinite(+v) ? +v : porDefecto; };
 const HORA = param('hora', 17.5);
@@ -29,8 +30,16 @@ const CASAS = cuenta('nCasas');
 const ARBOLES = cuenta('nArboles');
 /** Los faroles: un objeto con lamparita (entre los que se paran solos) o un poste de madera con lámpara (entre las casas). */
 const FAROLES = cuenta('nPropsSolidos', 4000) + 1024;
-/** Lo que el paquete pone, los objetos sólidos (acá son decoraciones: no hay física) y el piso. */
+/** Lo que el paquete pone y los objetos sólidos (acá son decoraciones: no hay física). */
 const DECORACIONES = Math.min(1048575, cuenta('nDecoraciones', 600000) + cuenta('nPropsSolidos') + 4096);
+
+// ---- el piso: los datos que el editor hornea (piso.bin.gz: las celdas de calles y veredas, la riqueza, el ruido, la tabla de las
+// calles, las cazuelas de los árboles; META.pisoPartes dice dónde empieza cada parte), en las texturas del shader del piso ----
+/** Los datos del piso, en memoria compartida (los hilos de WeedJS no los leen: sólo las texturas de la capa del piso). */
+export class DatosPiso extends SharedResource {}
+const f32 = (value) => ({ value, type: 'f32' });
+/** La rotonda (Parque Chas tiene una): su centro, el radio de su isla y el de su calzada, en metros; null si no hay. */
+const ROTONDA = (META.rotondas && META.rotondas[0]) || null;
 
 // ---- las hojas: las del editor (en el paquete) y las de los objetos (img/objetos, las mismas que copia el demo de WeedJS) ----
 const url = (ruta) => new URL(ruta, import.meta.url).href;
@@ -212,8 +221,29 @@ export class VistaScene extends Scene {
       },
     },
     layers: {
-      // el piso: un gris parejo debajo de todo (el del juego es un shader del demo de WeedJS, no del editor)
-      piso: { zIndex: 0.5, ySorting: false, maxItems: 16 },
+      // el piso, pixel por pixel con el shader de la escena Buenos Aires (el mismo mundo, las mismas texturas y uniforms que allá);
+      // guardado mientras la cámara no se mueve
+      floor: {
+        zIndex: 0.5,
+        shader: {
+          fragment: { webgl: url('./weed/floor.frag'), webgpu: url('./weed/floor.wgsl') },
+          cache: true,
+          worldRect: { width: META.WW, height: META.WH },
+          textures: [
+            { name: 'cellA', format: 'rgba8unorm', size: { width: META.CW, height: META.CH } },
+            { name: 'cellB', format: 'rgba8unorm', size: { width: META.CW, height: META.CH } },
+            { name: 'wealth', format: 'r8unorm', size: { width: META.WG, height: META.HG } },
+            { name: 'noiseT', format: 'rgba8unorm', size: { width: 256, height: 256 } },
+            { name: 'segs', format: 'rgba8unorm', size: { width: 12, height: META.NS } },
+            { name: 'pits', format: 'rgba8unorm', size: { width: META.PW || 1, height: META.PH || 1 } },
+          ],
+          uniforms: {
+            uMW: f32(META.MW), uMH: f32(META.MH), uK: f32(META.K), uSF: f32(META.SF), uSYN: f32(META.SYN), uGC: f32(META.GC),
+            uCW: f32(META.CW), uCH: f32(META.CH), uWG: f32(META.WG), uHG: f32(META.HG), uPW: f32(META.PW || 1), uPH: f32(META.PH || 1),
+            uRX: f32(ROTONDA ? ROTONDA.mx : 0), uRY: f32(ROTONDA ? ROTONDA.my : 0), uRI: f32(ROTONDA ? ROTONDA.ri : 0), uRE: f32(ROTONDA ? ROTONDA.re : 0),
+          },
+        },
+      },
       stains: { zIndex: 1.4, ySorting: false, maxItems: Math.max(1000, cuenta('nLineas') + 100) },
       // las sombras dibujadas de los objetos (sh_*) se van con el sol
       bakedShadows: { zIndex: 1.6, ySorting: false, maxItems: Math.max(2000, cuenta('nProps')), alphaBySun: { from: 0.143, to: 0.857 } },
@@ -222,6 +252,17 @@ export class VistaScene extends Scene {
   };
 
   static assets = { spritesheets: HOJAS_ESCENA };
+
+  static sharedResources = [
+    [DatosPiso, {
+      cellA: { type: Uint8Array, length: META.CW * META.CH * 4 },
+      cellB: { type: Uint8Array, length: META.CW * META.CH * 4 },
+      wealth: { type: Uint8Array, length: META.WG * META.HG },
+      noise: { type: Uint8Array, length: 256 * 256 * 4 },
+      segs: { type: Uint8Array, length: META.NS * 48 },
+      pits: { type: Uint8Array, length: (META.PW || 1) * (META.PH || 1) * 4 },
+    }],
+  ];
 
   static entities = [
     [Casa, CASAS + 8],
@@ -253,13 +294,12 @@ export class VistaScene extends Scene {
 
   async preload() {
     estado('el barrio: leyendo el paquete…');
-    const respuesta = await fetch(url(`./paquete/${META.escena}`));
+    const [respuesta, piso] = await Promise.all([fetch(url(`./paquete/${META.escena}`)), leerGzip(url('./paquete/piso.bin.gz'))]);
     if (!respuesta.ok) throw new Error(`vista/paquete/${META.escena}: HTTP ${respuesta.status}`);
     const doc = await respuesta.json();
+    this.llenarPiso(piso);
     this.objetos = globalThis.OBJETOS_EDITOR || null;
     if (!this.objetos) this.avisar('no está el catálogo de objetos del editor (editor/recursos/objetos.js): los objetos no se ven');
-    // el piso: un cuadro blanco de 8 px estirado al mundo, gris
-    Decoration.spawn({ texture: '_white', x: 0, y: 0, anchorX: 0, anchorY: 0, scaleX: META.WW / 8, scaleY: META.WH / 8, tint: 0x56565c, layer: 'piso' });
     const prefabs = doc.prefabs || {};
     let hechas = 0, desde = performance.now();
     for (const e of doc.entities || []) {
@@ -284,6 +324,21 @@ export class VistaScene extends Scene {
       this.focoY = META.inicio[1];
     }
     estado('');
+  }
+
+  /** Los datos del piso (piso.bin, abierto) en la memoria compartida y de ahí a las texturas de la capa del piso. */
+  llenarPiso(bytes) {
+    const partes = META.pisoPartes || {};
+    for (const [parte, campo] of [['cellA', 'cellA'], ['cellB', 'cellB'], ['wealth', 'wealth'], ['noise', 'noise'], ['segs', 'segs'], ['pits', 'pits']]) {
+      if (partes[parte]) DatosPiso[campo].set(bytes.subarray(partes[parte][0], partes[parte][0] + partes[parte][1]));
+    }
+    const capa = Layer.get('floor');
+    capa.updateTexture('cellA', DatosPiso.cellA);
+    capa.updateTexture('cellB', DatosPiso.cellB);
+    capa.updateTexture('wealth', DatosPiso.wealth);
+    capa.updateTexture('noiseT', DatosPiso.noise);
+    capa.updateTexture('segs', DatosPiso.segs);
+    if (partes.pits) capa.updateTexture('pits', DatosPiso.pits);
   }
 
   /** Una entidad del paquete: una casa, un árbol, un objeto (acá, una decoración y, si tiene lamparita, un farol); un lugar para un
@@ -456,9 +511,11 @@ export class VistaScene extends Scene {
 
   create() {
     Sun.setTimeOfDay(HORA);
-    Camera.setFree(false);
+    // la cámara libre de WeedJS: WASD o las flechas, la rueda (hacia el puntero); el mundo siempre llena la pantalla
+    Camera.setFree(true, { arrows: true, panSpeed: 12, maxZoom: 4 });
     Camera.setZoom(this.zoom);
     Camera.centerOn(this.focoX, this.focoY);
+    Camera.setFreeTarget(this.focoX, this.focoY);
     const barra = document.getElementById('hora');
     if (barra) barra.oninput = () => Sun.setTimeOfDay(+barra.value);
     const lugar = document.getElementById('lugar');
@@ -470,7 +527,7 @@ export class VistaScene extends Scene {
     if (Keyboard.isPressed('h')) document.getElementById('panel')?.classList.toggle('oculto');
     if (Keyboard.z) Sun.setTimeOfDay((Sun.hour + 24 - PASO_HORA * dtRatio) % 24);
     if (Keyboard.x) Sun.setTimeOfDay((Sun.hour + PASO_HORA * dtRatio) % 24);
-    this.moverCamara(dtRatio);
+    this.moverCamara();
     const ahora = performance.now();
     if (ahora >= this.proxima) {
       this.proxima = ahora + 250;
@@ -502,25 +559,21 @@ export class VistaScene extends Scene {
     }
   }
 
-  /** La cámara libre: arrastrar, pellizcar, la rueda, WASD o las flechas. */
-  moverCamara(dtRatio) {
-    const zoom = Camera.zoom || 1;
+  /**
+   * Lo que la cámara libre de WeedJS no trae: arrastrar con el mouse (o un dedo) corre su objetivo, desde donde estaba la vista al
+   * empezar; pellizcar con dos dedos cambia el zoom.
+   */
+  moverCamara() {
     if (Mouse.count === 1) {
       const x = Mouse.canvasXAt(0), y = Mouse.canvasYAt(0);
-      if (!Number.isNaN(this.arrastreX)) { this.focoX -= (x - this.arrastreX) / zoom; this.focoY -= (y - this.arrastreY) / zoom; }
-      this.arrastreX = x; this.arrastreY = y;
+      if (Number.isNaN(this.arrastreX)) {
+        this.arrastreX = x; this.arrastreY = y; this.focoX = Camera.centerX; this.focoY = Camera.centerY;
+      } else {
+        const zoom = Camera.zoom || 1;
+        Camera.setFreeTarget(this.focoX - (x - this.arrastreX) / zoom, this.focoY - (y - this.arrastreY) / zoom);
+      }
     } else { this.arrastreX = NaN; this.arrastreY = NaN; }
-    if (Mouse.count >= 2) this.zoom = Math.max(0.25, Math.min(4, this.zoom * Mouse.pinchRatio()));
-    if (Mouse.wheel) this.zoom = Math.max(0.25, Math.min(4, this.zoom * Math.exp(-Mouse.wheel * 0.0012)));
-    const paso = (12 / zoom) * dtRatio;
-    if (Keyboard.a || Keyboard.arrowleft) this.focoX -= paso;
-    if (Keyboard.d || Keyboard.arrowright) this.focoX += paso;
-    if (Keyboard.w || Keyboard.arrowup) this.focoY -= paso;
-    if (Keyboard.s || Keyboard.arrowdown) this.focoY += paso;
-    this.focoX = Math.max(0, Math.min(META.WW, this.focoX));
-    this.focoY = Math.max(0, Math.min(META.WH, this.focoY));
-    Camera.targetZoom = this.zoom;
-    Camera.follow(this.focoX, this.focoY, 0.35, dtRatio);
+    if (Mouse.count >= 2) Camera.targetZoom = Math.max(Camera.minZoom, Math.min(4, Camera.targetZoom * Mouse.pinchRatio()));
   }
 
   mostrar() {
@@ -536,6 +589,15 @@ export class VistaScene extends Scene {
     const c = this.conteo;
     estado(`${c.casas} casas, ${c.arboles} árboles, ${c.objetos} objetos, ${c.decoraciones} decoraciones; ${prendidos} de ${this.faroles.length} faroles prendidos`);
   }
+}
+
+/** Un binario del paquete (piso.bin.gz), abierto. Si el servidor ya lo mandó abierto (Content-Encoding: gzip), tal cual. */
+async function leerGzip(direccion) {
+  const r = await fetch(direccion);
+  if (!r.ok) throw new Error(`${direccion}: HTTP ${r.status}`);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
 /** Una línea de estado en el cartel de la página (sólo en la página: en los hilos de WeedJS no hay documento). */
