@@ -363,9 +363,11 @@ const Caras = (() => {
       for (const g of grupos.values()) {
         g.tramos.sort((p, q) => p[0] - q[0]);
         const runs = []; let cur = null;
-        for (const tr of g.tramos) { if (cur && tr[0] <= cur[1] + .75) cur[1] = Math.max(cur[1], tr[1]); else { if (cur) runs.push(cur); cur = [tr[0], tr[1]]; } }
+        // (dos tramos a menos de 2 px van juntos; uno de menos de 2,5 px no va: las puntas de las tiras vecinas, ANILLO de largo, ya tapan
+        // las esquinas, y eran un tercio de las tiras)
+        for (const tr of g.tramos) { if (cur && tr[0] <= cur[1] + 2) cur[1] = Math.max(cur[1], tr[1]); else { if (cur) runs.push(cur); cur = [tr[0], tr[1]]; } }
         if (cur) runs.push(cur);
-        for (const [d0, d1] of runs) { const o = [g.nx * g.lado, g.ny * g.lado]; out.push(tira(g.t, g.tn, o, g.ux, g.uy, g.nx, g.ny, d0, d1)); }
+        for (const [d0, d1] of runs) { if (d1 - d0 < 2.5) continue; const o = [g.nx * g.lado, g.ny * g.lado]; out.push(tira(g.t, g.tn, o, g.ux, g.uy, g.nx, g.ny, d0, d1)); }
       }
       return out;
     }
@@ -602,7 +604,8 @@ const Caras = (() => {
         if (sY > -Infinity) { a.suelo = Math.max(a.suelo, sY); a.iz = IZ.accesorio; } }
       // el contorno de afuera (anilloDe), y fuera las tiras de borde de adentro que caen sobre la silueta: ahí va el anillo, como en un
       // sprite de R3; quedan las de los bordes entre dos caras (la línea de una esquina, la del petil sobre el techo)
-      const anillo = anilloDe(tiles, accs), enSilueta = siluetaDe(tiles, accs);
+      // (un poste no: es finito, el anillo le doblaba el ancho)
+      const conAnillo = e.spec.t !== "poste", anillo = conAnillo ? anilloDe(tiles, accs) : [], enSilueta = conAnillo ? siluetaDe(tiles, accs) : () => false;
       const todas = tiles.filter(t => !(t.borde && enSilueta(t))).concat(accs);
       ranurasDe[e.id] = ranuras(cands, todas, todas.map(t => caja(t.poli)), rank);
       for (const t of anillo) todas.push(t);
