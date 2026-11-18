@@ -21,10 +21,10 @@ const R3 = (() => {
   function setInclinacion(g) { const a = (+g || 30) * Math.PI / 180; SYN = +Math.sin(a).toFixed(12); CZ = +Math.cos(a).toFixed(12); VIEW = norm([-K, 1, -SYN / CZ]); }
   setInclinacion(typeof CFG !== "undefined" && CFG.v ? CFG.v.inclinacion : 30);
   let SUN = norm([-0.52, -0.62, 0.62]);
-  const LIGHT = { amb: .56, sun: .66, ao: 1, sat: 1.16, outline: .82 };
+  const LIGHT = { amb: .56, sun: .66, ao: 1, sat: 1.16, outline: .82, outlineWidth: 1.2 };
   function setLight(c) { const az = c.solAz * Math.PI / 180, el = c.solEl * Math.PI / 180;
     SUN = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
-    LIGHT.amb = c.ambI; LIGHT.sun = c.solI; LIGHT.ao = c.ao; LIGHT.sat = c.sat; LIGHT.outline = c.contorno; }
+    LIGHT.amb = c.ambI; LIGHT.sun = c.solI; LIGHT.ao = c.ao; LIGHT.sat = c.sat; LIGHT.outline = c.contorno; LIGHT.outlineWidth = c.contornoAncho ?? 1.2; }
   const SUNC = [1.08, 0.99, 0.86], SKY = [0.70, 0.78, 0.95], BOUNCE = [0.62, 0.55, 0.46];
   const proj = (x, y, z, s = SF) => [(x + K * y) * s, -(z * CZ + y * SYN) * s];
 

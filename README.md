@@ -59,6 +59,9 @@ pieza va con escala y skew.
   se dibujan con la textura blanca de WeedJS (`_white`), teñida; los triángulos lisos, con un medio cuadrado blanco compartido. Los
   tanques, aires, antenas y macetas, un sprite cada uno. Una pieza igual a otra va una sola vez.
 - **Luz:** la pone WeedJS. Cada pieza dice hacia dónde mira su cara y a qué altura está su centro.
+- **Contorno:** cada cara trae su borde oscuro por dentro (las de dibujo propio en su textura; las lisas, las de material y los techos en
+  tiras de la textura blanca), del ancho del knob «Ancho del contorno» (1,2 px del mundo). Donde se tocan dos caras queda uno solo (se va
+  la tira que da contra el borde de la otra), así la línea de una esquina es del mismo ancho que la de la silueta.
 - **Orden de dibujo:** las caras escriben la profundidad de su plano (WeedJS, DX-FACEDEPTH), así que las paredes van enteras y quién
   tapa a quién se decide pixel por pixel. La y de orden de una pieza es la de su cara (el punto del piso bajo su borde más bajo), e
   `innerZ` desempata lo que va en un mismo plano: la pared, lo dibujado, las piezas de fachada, la ventana prendida, los carteles, los

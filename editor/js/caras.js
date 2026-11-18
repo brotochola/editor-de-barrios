@@ -23,10 +23,12 @@ const Caras = (() => {
   const { SF, K, SYN, CZ } = R3;
   const VIEW = R3.norm([-K, 1, -SYN / CZ]);
   const G = 1.25;   // la textura va por G y el tinte de cada cara es L/G ≤ 1
-  // el contorno de cada cara: GROSOR px de textura por dentro de cada borde (2 a 30 px/m: 1,2 px de mundo, lo que suman el borde
-  // de una hoja y el anillo de un árbol, y el anillo de un accesorio), en las caras lisas desde BORDE_MIN de lado (10 px de
-  // textura: le quedan 6 de color)
-  const GROSOR = 2, BORDE_MIN = .35;
+  // el contorno de cada cara: GROSOR px de textura por dentro de cada borde, el ancho del knob "contornoAncho" en px del mundo (1,2 px
+  // por defecto: 2 a 30 px/m, lo que suman el borde de una hoja y el anillo de un árbol), en las caras lisas desde BORDE_MIN de lado.
+  // Entre dos caras queda uno solo (bordesRepetidos), así toda línea, la de la silueta y la de una esquina, es de ese ancho. hornear
+  // lo pone según el detalle del atlas
+  let GROSOR = 2;
+  const BORDE_MIN = .35;
   // innerZ de lo que va en el plano de una cara (el desempate de la profundidad de un mismo plano, DX-FACEDEPTH): la cara 0; lo dibujado
   // encima de una pared de material (ventanas, puertas, carteles pintados, zócalos), 1; las piezas de fachada de Gemini, 2; la ventana
   // prendida, 3; los carteles pegados, 4; los grafitis y las firmas, 5; las enredaderas, 6; el borde (el contorno), 7 (paredes.js usa
@@ -245,6 +247,8 @@ const Caras = (() => {
   // variantes: { id: [[cuadro, dx, dy, sx, sy, kx, ky, tinte, sortDy, innerZ(, nx, ny, nz, z)], …] }, pies: { id: {foot, casters} } }
   function hornear(entries, DET, progreso = () => {}) {
     const TILE = Math.round(128 * DET), disenos = new Map(), texturas = new Map(), piezas = [], piezasV = [], variantes = {}, pies = {}, ranurasDe = {};
+    // el ancho del contorno en px de textura: el del knob (px del mundo) por el detalle (px de textura por px del mundo)
+    GROSOR = Math.max(1, Math.round((R3.LIGHT.outlineWidth ?? 1.2) * DET));
     const st = { caras: 0, lisas: 0, material: 0, compartidas: 0, propias: 0, accesorios: 0, repetidas: 0 };
     // una textura deduplicada, cortada en piezas de hasta cu × cv px (TILE), más 1 px de solape: su grilla de cuadros
     const hashDe = (T) => T.hsh ?? (T.hsh = hash(T));
@@ -309,101 +313,38 @@ const Caras = (() => {
       const ys = bordes.filter(b => zm(b) < zMin + .01).map(yp);
       return ys.length === 1 ? ys[0] : zMin <= .3 ? Math.min(...ys) : Math.max(...ys); }
     const BLANCO = { w: 8, h: 8, grid: [{ nombre: "_white", x0: 0, y0: 0, w: 8, h: 8 }] };
-    // ---------- el contorno de afuera de cada casa, como el de un sprite de R3 (Contorno.aplicar: un anillo de TC px del sprite, 1,2 px
-    // de mundo) y el de los árboles y los personajes: el borde de las caras queda adentro de cada una (GROSOR px de textura en su
-    // plano, la línea entre dos caras), y la silueta de la casa en pantalla lleva además una tira de ANILLO px de mundo por fuera, del
-    // oscuro del color de la cara que la forma, en su plano (su altura y su normal: WeedJS la ilumina y le da profundidad como a ella).
-    // Silueta: el tramo de un borde de cara que, corrido medio px hacia afuera, no cae sobre otra cara ni sobre un accesorio de la casa
-    const ANILLO = Math.max(1, Math.round(DET)) / DET;
-    const porNombre = new Map(), promedios = new Map();
-    // el color con que se ve una pieza: su textura (el promedio de lo opaco de su recorte) por su tinte
-    function colorDe(t) {
-      const tn = t.tn == null ? 0xffffff : t.tn, k = [(tn >> 16) & 255, (tn >> 8) & 255, tn & 255].map(v => v / 255);
-      // (las piezas se van sumando mientras se hornean las variantes: el índice se pone al día cuando no encuentra una)
-      let pz = porNombre.get(t.cuadro);
-      if (!pz) { for (const q of piezas) porNombre.set(q.nombre, q); pz = porNombre.get(t.cuadro); }
-      if (!pz) return k.map(v => v * 255);
-      let m = promedios.get(t.cuadro);
-      if (!m) { let r = 0, g = 0, b = 0, n = 0; const d = pz.T.d, w = pz.T.w;
-        for (let y = pz.y0; y < pz.y0 + pz.h; y++) for (let x = pz.x0; x < pz.x0 + pz.w; x++) { const i = (y * w + x) * 4; if (d[i + 3] < 128) continue; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-        m = n ? [r / n, g / n, b / n] : [255, 255, 255]; promedios.set(t.cuadro, m); }
-      return m.map((v, j) => v * k[j]); }
+    // ---------- una sola línea entre dos caras. Cada cara trae su borde por dentro (GROSOR px de textura: las de dibujo propio, en su
+    // textura; las lisas, las de material y los techos, en tiras de la textura blanca), así que donde se tocan dos caras había dos bordes
+    // juntos: una línea del doble de ancho que la de la silueta. Una tira cuyo lado de afuera da, medio px más allá, contra el borde de
+    // otra cara de la casa se va: contra una cara de dibujo propio (lo trae horneado), siempre; contra la tira de otra cara, sólo la de la
+    // cara de índice mayor, así queda una. Donde afuera no hay nada de la casa (la silueta) la tira queda: es el contorno de afuera, del
+    // mismo ancho que la línea de una esquina
     const dentroDe = (p, P) => { let sg = 0;
       for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
         if (c === 0) continue; if (!sg) sg = Math.sign(c); else if (Math.sign(c) !== sg) return false; }
       return true; };
-    function anilloDe(tiles, accs) {
-      const caras = tiles.filter(t => !t.borde && !t.ventana && t.iz === IZ.cara), cubren = caras.map(t => t.poli).concat(accs.map(a => a.poli)), cj = cubren.map(caja);
-      const cubierto = (p) => { for (let k = 0; k < cubren.length; k++) { const c = cj[k];
-        if (p[0] < c[0] || p[0] > c[2] || p[1] < c[1] || p[1] > c[3]) continue; if (dentroDe(p, cubren[k])) return true; } return false; };
-      // los tramos de silueta, agrupados por recta (dirección, lado, distancia al origen), color y plano: los de una misma recta que se
-      // tocan van en una sola tira (una pared en cuadros de textura, un techo en baldosas, dan muchos tramos seguidos)
-      const grupos = new Map();
-      for (const t of caras) {
-        const P = t.poli, sa = Math.sign(area(P)) || 1, tn = hexDe(Contorno.oscuro(...colorDe(t)));
-        const plano = t.n ? t.n.map(v => Math.round(v * 100)).join(",") + ":" + Math.round(t.z * 20) : "-";
-        for (let i = 0; i < P.length; i++) {
-          const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .5) continue;
-          let ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-          const nx = sa > 0 ? uy : -uy, ny = sa > 0 ? -ux : ux, n = Math.max(1, Math.ceil(L / .75));
-          // la dirección de la recta según su normal de afuera (u a la izquierda de n), así un borde y el de la pieza vecina coinciden
-          ux = -ny; uy = nx;
-          const da = a[0] * ux + a[1] * uy, db = b[0] * ux + b[1] * uy, s0 = Math.min(da, db), lado = a[0] * nx + a[1] * ny;
-          const clave = Math.round(Math.atan2(ny, nx) * 200) + "|" + Math.round(lado * 4) + "|" + tn + "|" + plano;
-          let g = grupos.get(clave); if (!g) { g = { t, nx, ny, ux, uy, lado, tn, tramos: [] }; grupos.set(clave, g); }
-          let ini = -1;
-          const cerrar = (j) => { if (ini >= 0) g.tramos.push([s0 + ini / n * L, s0 + j / n * L]); ini = -1; };
-          const sx = da <= db ? a : b;
-          for (let j = 0; j < n; j++) { const d = (j + .5) / n * L;
-            if (!cubierto([sx[0] + ux * d + nx * .5, sx[1] + uy * d + ny * .5])) { if (ini < 0) ini = j; } else cerrar(j); }
-          cerrar(n);
-        }
-      }
-      const out = [];
-      for (const g of grupos.values()) {
-        g.tramos.sort((p, q) => p[0] - q[0]);
-        const runs = []; let cur = null;
-        // (dos tramos a menos de 2 px van juntos; uno de menos de 2,5 px no va: las puntas de las tiras vecinas, ANILLO de largo, ya tapan
-        // las esquinas, y eran un tercio de las tiras)
-        for (const tr of g.tramos) { if (cur && tr[0] <= cur[1] + 2) cur[1] = Math.max(cur[1], tr[1]); else { if (cur) runs.push(cur); cur = [tr[0], tr[1]]; } }
-        if (cur) runs.push(cur);
-        for (const [d0, d1] of runs) { if (d1 - d0 < 2.5) continue; const o = [g.nx * g.lado, g.ny * g.lado]; out.push(tira(g.t, g.tn, o, g.ux, g.uy, g.nx, g.ny, d0, d1)); }
-      }
-      return out;
-    }
-    // si una tira de borde de adentro cae sobre la silueta: uno de sus lados largos tiene afuera, en más de la mitad de su largo, nada de
-    // la casa (sus lados cortos, en la punta de una cara, no cuentan: también los tiene una tira de una esquina entre dos caras)
-    function siluetaDe(tiles, accs) {
-      const caras = tiles.filter(t => !t.borde && !t.ventana && t.iz === IZ.cara), cubren = caras.map(t => t.poli).concat(accs.map(a => a.poli)), cj = cubren.map(caja);
-      const cubierto = (p) => { for (let k = 0; k < cubren.length; k++) { const c = cj[k];
-        if (p[0] < c[0] || p[0] > c[2] || p[1] < c[1] || p[1] > c[3]) continue; if (dentroDe(p, cubren[k])) return true; } return false; };
+    function bordesRepetidos(tiles) {
+      const piezas = tiles.filter(t => !t.ventana && (t.borde || t.iz === IZ.cara)), cajas = piezas.map(t => caja(t.poli));
+      // la primera pieza en el punto p que cumple cond, o null
+      const en = (p, cond) => { for (let k = 0; k < piezas.length; k++) { const t = piezas[k], c = cajas[k];
+        if (p[0] < c[0] || p[0] > c[2] || p[1] < c[1] || p[1] > c[3] || !cond(t)) continue; if (dentroDe(p, t.poli)) return t; } return null; };
       return (t) => {
         const P = t.poli; if (P.length !== 4) return false;
         const sa = Math.sign(area(P)) || 1, largos = P.map((a, i) => Math.hypot(P[(i + 1) % 4][0] - a[0], P[(i + 1) % 4][1] - a[1])), corto = Math.min(...largos);
+        const propia = (q) => q.el === t.el && !q.borde, otroBorde = (q) => q.el !== t.el && (q.borde ? q.el < t.el : q.pre === "p");
         for (let i = 0; i < 4; i++) {
+          // sus lados largos (los cortos, en la punta de una cara, no cuentan): el de adentro da contra su propia cara; el de afuera,
+          // contra otra cara (una línea entre dos) o contra nada (la silueta)
           const L = largos[i]; if (L < 3 * corto || L < 1) continue;
           const a = P[i], b = P[(i + 1) % 4], ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = sa > 0 ? uy : -uy, ny = sa > 0 ? -ux : ux;
-          const n = Math.max(2, Math.ceil(L / 1.5)); let libres = 0;
-          for (let j = 0; j < n; j++) { const d = (j + .5) / n * L; if (!cubierto([a[0] + ux * d + nx * .5, a[1] + uy * d + ny * .5])) libres++; }
-          if (libres * 2 > n) return true;
+          const n = Math.max(2, Math.ceil(L / 1.5)); let suya = 0, repetida = 0;
+          for (let j = 0; j < n; j++) { const d = (j + .5) / n * L, p = [a[0] + ux * d + nx * .5, a[1] + uy * d + ny * .5];
+            if (en(p, propia)) suya++; else if (en(p, otroBorde)) repetida++; }
+          if (suya * 2 > n) continue;
+          if (repetida * 2 > n) return true;
         }
         return false;
       };
-    }
-    // una tira del contorno de afuera: del tramo d0..d1 del borde (más ANILLO de cada punta, que tapa la esquina), ANILLO hacia afuera,
-    // como una cara lisa (la textura blanca con escala y skew), en el plano de la cara t (la altura de su medio, de ese plano)
-    function tira(t, tn, a, ux, uy, nx, ny, d0, d1) {
-      const e0 = d0 - ANILLO, e1 = d1 + ANILLO, o = [a[0] + ux * e0, a[1] + uy * e0], A = [ux * (e1 - e0), uy * (e1 - e0)], B = [nx * ANILLO, ny * ANILLO];
-      const c = [o[0] + (A[0] + B[0]) / 2, o[1] + (A[1] + B[1]) / 2];
-      // la textura blanca se da vuelta sola: u sobre el más horizontal de los dos lados, así la escala y el skew quedan sanos
-      const [U, V] = Math.abs(A[0]) * Math.abs(B[1]) >= Math.abs(B[0]) * Math.abs(A[1]) ? [A, B] : [B, A];
-      const sx = U[0] / BLANCO.w, sy = V[1] / BLANCO.h, kx = V[0] / V[1], ky = U[1] / U[0];
-      // la altura del medio de la tira en el plano de la cara: su punto de pantalla c con x = X·SF e y = −SF (Z·CZ + Y·SYN)
-      let z = t.z;
-      if (t.n) { const N = t.n, X0 = t.p[0] / SF, Z0 = t.z, Y0 = (-t.p[1] / SF - Z0 * CZ) / SYN, X = c[0] / SF, det = SYN * N[2] - CZ * N[1];
-        if (Math.abs(det) > 1e-3) { const r1 = -c[1] / SF, r2 = N[1] * Y0 + N[2] * Z0 - N[0] * (X - X0); z = (SYN * r2 - N[1] * r1) / det; } }
-      return { rank: t.rank, cuadro: "_white", p: c, sx, sy, kx, ky, tn, iz: IZ.borde, suelo: t.suelo, borde: true, bk: "anillo", n: t.n, z, el: t.el,
-        poli: [o, [o[0] + A[0], o[1] + A[1]], [o[0] + A[0] + B[0], o[1] + A[1] + B[1]], [o[0] + B[0], o[1] + B[1]]] };
     }
     // medio cuadrado blanco (u + v ≤ 1): cualquier triángulo liso es su imagen con escala y skew, como una cara lisa lo es de _white.
     // Todos lo comparten, teñido de su color (antes cada triángulo iba al atlas con su textura: los techos de las esquinas con forma)
@@ -602,13 +543,11 @@ const Caras = (() => {
       for (const a of accs) { const ca = caja(a.poli); let sY = -Infinity;
         tiles.forEach((t, k) => { if (t.rank >= a.rank || t.suelo <= sY || separadas(ca, cajas[k])) return; const I = recortar(a.poli, t.poli); if (I.length >= 3 && Math.abs(area(I)) >= .5) sY = t.suelo; });
         if (sY > -Infinity) { a.suelo = Math.max(a.suelo, sY); a.iz = IZ.accesorio; } }
-      // el contorno de afuera (anilloDe), y fuera las tiras de borde de adentro que caen sobre la silueta: ahí va el anillo, como en un
-      // sprite de R3; quedan las de los bordes entre dos caras (la línea de una esquina, la del petil sobre el techo)
-      // (un poste no: es finito, el anillo le doblaba el ancho)
-      const conAnillo = e.spec.t !== "poste", anillo = conAnillo ? anilloDe(tiles, accs) : [], enSilueta = conAnillo ? siluetaDe(tiles, accs) : () => false;
-      const todas = tiles.filter(t => !(t.borde && enSilueta(t))).concat(accs);
+      // una sola línea entre dos caras: fuera las tiras de borde que dan contra el borde de otra cara (bordesRepetidos); en la silueta
+      // queda el borde de cada cara, por dentro
+      const repetida = bordesRepetidos(tiles);
+      const todas = tiles.filter(t => !(t.borde && repetida(t))).concat(accs);
       ranurasDe[e.id] = ranuras(cands, todas, todas.map(t => caja(t.poli)), rank);
-      for (const t of anillo) todas.push(t);
       const r4 = (v) => Math.round(v * 1e4) / 1e4;
       // piezas en el mundo, por clase (cuántas casas usan esta variante: e.n)
       for (const t of todas) { const k = "p_" + (t.acc ? "accesorio" : t.borde ? "borde" + (t.bk ? "_" + t.bk : "") : t.cuadro === "_white" ? "liso" : t.pre === "m" ? "fondo" : t.pre === "d" ? "dibujo" : t.pre === "f" ? "fachada" : t.pre === "r" ? "techo" : t.pre === "v" ? "ventana" : "propia"); st[k] = (st[k] || 0) + (e.n || 1); }
