@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Editor de Barrios</title>
+<link rel="icon" href="data:,">
 <style>
  :root { --panel: rgba(20,22,28,.9); --ink: #ece6d8; --muted: #a9a294; --acc: #f2c14e; }
  html,body { margin:0; height:100%; overflow:hidden; background:#28301f; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--ink); }
@@ -33,7 +34,7 @@
  #drivehud { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--panel); padding:8px 14px; border-radius:8px; font-size:13px; display:none; text-align:center; }
  #drivehud b { color:var(--acc); font-size:16px; }
  #explorer { position:fixed; inset:0; background:rgba(10,12,14,.72); display:none; align-items:center; justify-content:center; z-index:5; }
- #explorer .card { background:#20242c; border-radius:10px; padding:12px; max-width:calc(100vw - 32px); box-sizing:border-box; }
+ #explorer .card { background:#20242c; border-radius:10px; padding:12px; max-width:min(784px, calc(100vw - 32px)); box-sizing:border-box; }
  #excv { display:block; width:min(760px, calc(100vw - 56px)); aspect-ratio: 760/520; image-rendering: pixelated; border-radius:6px; cursor:grab; }
  #explorer input[type=range] { width:140px; }
  #atlas { position:fixed; inset:16px; background:#20242c; border-radius:10px; padding:12px; display:none; z-index:6; overflow:auto; }
@@ -88,7 +89,7 @@
 <div id="drivehud"><b id="speed">0 km/h</b><br><span class="muted">WASD / flechas · espacio: freno de mano · 1–9: cambiar de auto · V o Esc: bajarse</span></div>
 <div id="explorer"><div class="card">
  <canvas id="excv" width="760" height="520"></canvas>
- <div class="row"><select id="exKind"><option value="casa">casa</option><option value="casa2">casa2</option><option value="chalet">chalet</option><option value="negocio">negocio</option><option value="negocio_casa">negocio_casa</option><option value="ph">ph</option><option value="obra">obra</option><option value="villa">villa</option><option value="galpon">galpon</option></select>
+ <div class="row"><select id="exKind"><option value="lote" hidden>la del lote</option><option value="casa" selected>casa</option><option value="casa2">casa2</option><option value="chalet">chalet</option><option value="negocio">negocio</option><option value="negocio_casa">negocio_casa</option><option value="ph">ph</option><option value="obra">obra</option><option value="villa">villa</option><option value="galpon">galpon</option></select>
   <button id="exNew">Otra casa</button>
   <span class="muted">ancho</span><input id="exW" type="range" min="3.6" max="13" step="0.1" value="8"><span id="exWv"></span>
   <span class="muted">riqueza</span><input id="exWealth" type="range" min="0" max="1" step="0.05" value="0.5">

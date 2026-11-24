@@ -728,8 +728,9 @@ const Barrio = (() => {
     return { W, SEED, cat, objs, props, arboles, people, cables, cars, postes, pits, lineas, claim, occ };
   }
   // la casa/tapial/poste 3D de una clave del catálogo (misma semilla en el visor y en la exportación)
-  function build3D(spec) {
-    const phi = spec.ph != null ? dePh(spec.ph) : World.ANG[spec.a];
+  // (phi: otro rumbo que el suyo, para verla girada en el explorador 3D: no cambia la semilla, es la misma casa)
+  const rumbo = (spec) => spec.ph != null ? dePh(spec.ph) : World.ANG[spec.a];
+  function build3D(spec, phi = rumbo(spec)) {
     if (spec.t === "casa") return Houses.build({ kind: spec.k, W: spec.W, D: spec.D, p: spec.p, seed: 1000 + spec.v * 7919 + spec.wb * 104729 + spec.a * 31 + Math.round(spec.W * 10) * 17 + (spec.co ?? 0) * 613 + (spec.tj ?? 0) * 389 + (spec.ct ? spec.ct.length * 977 + spec.ct.charCodeAt(spec.ct.length - 1) * 131 : 0), wealth: [.25, .7][spec.wb], co: spec.co, al: spec.al, tj: spec.tj, ct: spec.ct, rb: spec.rb, ...(spec.hr ? { d: CASAS_REALES[spec.hr] } : {}) }, phi);
     if (spec.t === "chas") return Houses.chas(spec, phi);
     if (spec.t === "esquina") return Houses.esquina({ W: spec.W, D: spec.D, c: spec.c, p: spec.p, rub: spec.rub, seed: 9000 + spec.rub * 7919 + spec.p * 104729 + spec.a * 31, wealth: .5 }, phi);
@@ -739,5 +740,5 @@ const Barrio = (() => {
   }
   // Qué cuadro y qué espejo usa un prop que mira hacia (sx, sy) en pantalla: el dibujo mira a la derecha; si mira a la izquierda, en espejo
   function vista(F, name, sx, sy) { return [name, sx < 0]; }
-  return { generate, build3D, Q, aIdx, vista };
+  return { generate, build3D, rumbo, Q, aIdx, vista };
 })();

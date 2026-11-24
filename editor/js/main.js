@@ -49,6 +49,7 @@
 
   // ---------- estado del mundo
   let W, SEED = +new URLSearchParams(location.search).get("semilla") || ((Math.random() * 1e9) | 0);   // ?semilla=N abre ese barrio
+  let casas = new Map();   // lote → su casa (o esquina), la del frente; un baldío, una plaza, un sendero o una cancha no tienen
   let houses = [], chunks = new Map(), sprites = [], colliders = [], dyn = [], bakeTimes = [], yawDeps = [];
   let phys = null, city = null, player = null, driving = false;
   const crowd = Crowd({ F, CFG }), traffic = Traffic({ pl, V2, CFG, crowd });
@@ -151,10 +152,11 @@
     for (const [, c] of chunks) Gfx.removeChunk(c.h);
     chunks = new Map(); houses = []; bakedCount = 0; occ = new Set(); sprites = []; colliders = []; dyn = []; yawDeps = []; player = null; driving = false; updateDriveUI();
     BB.clear();
-    W = World.generate(SEED); Ground.init(SEED);
+    // (el mundo, el que armó barrio.js: ahí quedan las cazuelas que pinta el piso, y cada lote con la casa que le tocó)
+    const C = CFG.v, B = Barrio.generate(SEED, C, F), movingQ = []; W = B.W; occ = B.occ; lastB = B; Ground.init(SEED);
+    casas = new Map(); for (const o of B.objs) if (o.lot && !o.back && (o.kind === "house" || o.kind === "esquina" || o.kind === "chas")) casas.set(o.lot, o);
     phys = new pl.World({ gravity: V2(0, 0) }); city = phys.createBody();
     for (const e of [[[0, 0], [W.MW, 0]], [[W.MW, 0], [W.MW, W.MH]], [[W.MW, W.MH], [0, W.MH]], [[0, W.MH], [0, 0]]]) city.createFixture(pl.Edge(V2(...e[0]), V2(...e[1])));
-    const C = CFG.v, B = Barrio.generate(SEED, C, F), movingQ = []; occ = B.occ; lastB = B;
     // ---- casas y tapiales (del catálogo compartido que se exporta); los postes van agrupados por calle
     for (const o of B.objs) { if (o.kind === "poste") continue;
       addBaked("obj", { spec: o.e.spec, x: o.x0, y: o.y0 }); if (o.collider) addStaticPoly(o.collider, o.kind === "tapial" ? "tapial" : "casa"); }
@@ -406,12 +408,13 @@
     const lines = [`<b>${x.toFixed(1)}, ${y.toFixed(1)} m</b> · riqueza ${(W.wealthAt(x, y)).toFixed(2)}`];
     if (dist) lines.push(`loteo #${dist.i} · ${dist.type} · grilla ${Math.round(dist.theta * 180 / Math.PI)}° · manzana ${dist.bA.toFixed(0)}×${dist.bB.toFixed(0)} m`);
     if (c) lines.push(`${c.k === "road" ? "calzada" : "vereda"} de <b>${c.s.type}</b> (${c.s.mat}) · calzada ${(c.s.hw * 2).toFixed(1)} m · vereda ${c.s.sw.toFixed(1)} m · rumbo ${Math.round(Math.atan2(c.s.dir[1], c.s.dir[0]) * 180 / Math.PI)}°`);
-    if (lot) lines.push(`lote <b>${lot.kind}</b> · frente ${lot.fw.toFixed(1)} m · fondo ${lot.ld.toFixed(1)} m · vereda ${lot.vereda} · patio ${lot.patio} · semilla ${lot.seed}${lot.kind !== "baldio" ? (MOBILE ? ' <button id="insp3d">Ver en 3D</button>' : " · <i>clic: ver en 3D</i>") : ""}`);
+    if (lot) lines.push(`lote <b>${lot.kind}</b> · frente ${lot.fw.toFixed(1)} m · fondo ${lot.ld.toFixed(1)} m · vereda ${lot.vereda} · patio ${lot.patio} · semilla ${lot.seed}${casas.has(lot) ? (MOBILE ? ' <button id="insp3d">Ver en 3D</button>' : " · <i>clic: ver en 3D</i>") : ""}`);
     if (occ.has(Math.floor(x / OC) * 100000 + Math.floor(y / OC))) lines.push("celda ocupada");
     $("insp").innerHTML = lines.join("<br>"); $("insp").style.display = "block"; dbgDirty = true;
     const b3 = $("insp3d"); if (b3) b3.onclick = () => openLot(lot);
   }
-  const openLot = (lot) => Explorer.open({ kind: lot.kind, W: lot.fw, seed: lot.seed, wealth: lot.w, ang: lot.phi });
+  // la casa del lote en el explorador 3D, girada como se la ve
+  const openLot = (lot) => { const o = casas.get(lot); if (o) Explorer.open({ spec: o.e.spec, lot, ang: Cam.viewAng(Barrio.rumbo(o.e.spec)) }); };
   const pip = (poly, p) => { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
 
   // ---------- cámara
@@ -431,7 +434,7 @@
     if (rdrag) { rdrag = null; yawT = Cam.snap(Cam.yaw); }
     if (ptrs.size < 2) { pinch = null; if (twist) { if (twist.active) yawT = Cam.snap(Cam.yaw); twist = null; } }
     if (drag && moved < 6 && ptrs.size === 0) {
-      if (e.pointerType === "mouse") { if (DBG.inspector && hover && hover.lot && hover.lot.kind !== "baldio") openLot(hover.lot); }
+      if (e.pointerType === "mouse") { if (DBG.inspector && hover && hover.lot) openLot(hover.lot); }
       else inspectAt(e.clientX, e.clientY);
     }
     if (ptrs.size === 0) drag = null; };
@@ -550,21 +553,36 @@
     return { toggle() { const o = box.style.display === "block"; box.style.display = o ? "none" : "block"; if (!o) draw(); } };
   })();
 
-  // ---------- explorador de casas 3D
+  // ---------- explorador de casas 3D: la casa de un lote, tal cual está en el barrio (build3D de su clave del catálogo), o una suelta
+  // (el tipo, el ancho, la riqueza y la semilla que se elijan)
   const Explorer = (() => {
     const box = $("explorer"), cv = $("excv"), g = cv.getContext("2d");
-    let seed = 1234, ang = 0, auto = false, last = 0, open = false;
+    let seed = 1234, ang = 0, auto = false, last = 0, open = false, deLote = null;   // deLote: {spec, lot}, la del lote que se abrió
+    const DEL_LOTE = "lote", opLote = $("exKind").querySelector(`[value="${DEL_LOTE}"]`);
+    // hasta dónde llega la casa (m): el centro de su planta en su marco, el radio de la planta (girándola no se sale) y el alto
+    function medidas(sc) { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, alto = 0, r2 = 0; const pts = [];
+      for (const f of sc.faces) for (const [a, b] of f.tri ? [[0, 0], [1, 0], [0, 1]] : [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const X = f.O[0] + a * f.E1[0] + b * f.E2[0], Y = f.O[1] + a * f.E1[1] + b * f.E2[1], x = sc.c * X + sc.s * Y, y = sc.c * Y - sc.s * X; pts.push([x, y]);
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); alto = Math.max(alto, f.O[2] + a * f.E1[2] + b * f.E2[2]); }
+      const c = [(x0 + x1) / 2, (y0 + y1) / 2]; for (const [x, y] of pts) r2 = Math.max(r2, (x - c[0]) ** 2 + (y - c[1]) ** 2);
+      return { c, radio: Math.sqrt(r2), alto }; }
     function draw() {
-      const kind = $("exKind").value, Wm = +$("exW").value, wealth = +$("exWealth").value;
+      const enLote = $("exKind").value === DEL_LOTE, kind = $("exKind").value, Wm = enLote ? deLote.spec.W || deLote.lot.fw : +$("exW").value, wealth = +$("exWealth").value;
+      // la del lote es como es: el ancho, la riqueza y «Otra casa» son de las sueltas
+      for (const id of ["exNew", "exW", "exWealth"]) { $(id).disabled = enLote; $(id).title = enLote ? "Es la casa del lote: elegí un tipo en la lista para ver otras" : ""; }
       $("exWv").textContent = Wm.toFixed(1) + " m"; $("exAv").textContent = Math.round(((ang * 180 / Math.PI) % 360 + 360) % 360) + "°";
-      const b = Houses.build({ kind, W: Wm, seed, wealth }, ang), res = b.sc.render({ groundShadow: true });
-      const Z = 3, cx = cv.width / 2, cy = cv.height * .68, c = [Wm / 2, b.depth / 2];
+      const b = enLote ? Barrio.build3D(deLote.spec, ang) : Houses.build({ kind, W: Wm, seed, wealth }, ang), res = b.sc.render({ groundShadow: true });
+      // la ampliación más grande (de a media, hasta 3) con la que entra girada para cualquier lado
+      const { c, radio, alto } = medidas(b.sc), abajo = radio * R3.SYN * R3.SF, arriba = abajo + alto * R3.CZ * R3.SF, MARGEN = 10;
+      const Zmax = Math.min((cv.width - MARGEN * 2) / (radio * 2 * R3.SF), (cv.height - MARGEN * 2) / (abajo + arriba)), Z = Zmax < 1 ? Zmax : Math.min(3, Math.floor(Zmax * 2) / 2);
+      const cx = cv.width / 2, cy = Math.round((cv.height - (abajo + arriba) * Z) / 2 + arriba * Z);
       g.fillStyle = "#c9bd9b"; g.fillRect(0, cy - 40, cv.width, cv.height); g.fillStyle = "#5c6a4c"; g.fillRect(0, 0, cv.width, cy - 40);
       g.imageSmoothingEnabled = false;
-      const off = P(-(Math.cos(ang) * c[0] - Math.sin(ang) * c[1]), -(Math.sin(ang) * c[0] + Math.cos(ang) * c[1]));
+      const off = R3.proj(-(Math.cos(ang) * c[0] - Math.sin(ang) * c[1]), -(Math.sin(ang) * c[0] + Math.cos(ang) * c[1]), 0);   // (sin el giro de la cámara del barrio)
       if (res.shadow) { g.globalAlpha = CFG.v.sombraPiso; g.drawImage(res.shadow.canvas, cx + (off[0] - res.shadow.ax) * Z, cy + (off[1] - res.shadow.ay) * Z, res.shadow.canvas.width * Z, res.shadow.canvas.height * Z); g.globalAlpha = 1; }
       g.drawImage(res.canvas, cx + (off[0] - res.ax) * Z, cy + (off[1] - res.ay) * Z, res.canvas.width * Z, res.canvas.height * Z);
-      $("exInfo").textContent = `${kind}${b.shop ? " · " + b.shop : ""} · ${b.storeys} piso${b.storeys > 1 ? "s" : ""} · semilla ${seed}`;
+      const que = !enLote ? kind : deLote.lot.chas ? `esquina ${deLote.spec.tipo} · ${deLote.lot.chas.calles.filter(Boolean).join(" y ")}` : deLote.spec.k || deLote.lot.kind;
+      $("exInfo").textContent = `${que}${b.shop ? " · " + b.shop : ""} · ${b.storeys} piso${b.storeys > 1 ? "s" : ""}${enLote ? "" : " · semilla " + seed}`;
     }
     function loop(t) { if (!open) return; if (auto && t - last > 60) { ang = (ang + .06) % (Math.PI * 2); $("exA").value = ang * 180 / Math.PI; draw(); last = t; } requestAnimationFrame(loop); }
     $("exNew").onclick = () => { seed = (Math.random() * 1e9) | 0; draw(); };
@@ -574,7 +592,10 @@
     $("exClose").onclick = () => { open = false; box.style.display = "none"; };
     let dragX = null; cv.addEventListener("pointerdown", e => dragX = e.clientX); window.addEventListener("pointerup", () => dragX = null);
     cv.addEventListener("pointermove", e => { if (dragX == null) return; ang += (e.clientX - dragX) * .01; dragX = e.clientX; $("exA").value = ((ang * 180 / Math.PI) % 360 + 360) % 360; draw(); });
-    return { open(spec) { if (spec) { $("exKind").value = spec.kind; $("exW").value = spec.W; $("exWealth").value = spec.wealth; seed = spec.seed; ang = spec.ang || 0; $("exA").value = ((ang * 180 / Math.PI) % 360 + 360) % 360; }
+    // o: {spec, lot, ang}, la casa de un lote; sin o, las sueltas
+    return { open(o) { deLote = o || null; opLote.hidden = !o;
+        if (o) { $("exKind").value = DEL_LOTE; $("exW").value = o.spec.W || o.lot.fw; $("exWealth").value = o.lot.w; seed = o.lot.seed; ang = o.ang; $("exA").value = ((ang * 180 / Math.PI) % 360 + 360) % 360; }
+        else if ($("exKind").value === DEL_LOTE) $("exKind").value = "casa";
         open = true; box.style.display = "flex"; draw(); requestAnimationFrame(loop); }, isOpen: () => open, redraw: draw, close() { $("exClose").onclick(); } };
   })();
 
