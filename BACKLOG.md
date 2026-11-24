@@ -241,3 +241,17 @@ Estados: **pendiente**, **en curso**, **hecho** (con el commit), **charlar** (ha
 - [ ] **Vidrieras de los locales prendidas** — pendiente (17/11). Las ventanas prendidas salen de las ventanas y del vidrio pintado
   (`glass`); los frentes de local de Gemini (`fd_local_*`) no, porque su pared azul parece vidrio para la cuenta de color. Hace falta
   marcar a mano dónde está el vidrio de cada frente (una máscara por pieza) para que de noche se prendan también.
+- [ ] **El explorador 3D con cualquier lote** — hecho (771d745). Explotaba con las esquinas, los edificios, las plazas y los senderos, y con los
+  demás mostraba una casa inventada: ahora muestra la del lote, como se la ve.
+- [ ] **Veredas porteñas** — hecho (daef151). Sin franja de pasto junto al cordón: cada árbol en su cazuela, muchas con plantas de los vecinos.
+  Las veredas, rotas según la pobreza (`World.roturaEn`: lo mismo en el piso del editor, en los yuyos y en `cellB`), cada frentista la
+  suya; en las villas no hay vereda. Knob `veredasRotas`.
+- [ ] **Cosas en las terrazas** — hecho (4fdc3a6). Parrillas, mesas y sillas, reposeras, sombrillas, macetas, pelopinchos, quinchos y cajones
+  (`mueble` y `terraza` de `houses.js`), y los techos con los colores de las fotos aéreas de Parque Chas (GCBA 2021 y Esri).
+- [ ] **Sprites rotos en el editor** — hecho (7249155). Los objetos y los árboles se achicaban al armar el atlas del visor; ahora van con todos
+  sus píxeles y los escala la placa. La gente y los autos siguen a 18 px/m (así están en `v4_assets.png`).
+- [ ] **Los accesorios de las casas no se veían en WeedJS** — hecho (df5151f). Con la profundidad por pixel (DX-FACEDEPTH), un sprite sin plano
+  toma como pie su y, sin su `sortOffsetY`: tanques, aires y antenas quedaban detrás de su casa. Cada uno va con un plano vertical
+  (caras.js). **motor**: que un sprite sin plano tome como pie su y más su `sortOffsetY` (en el registro de WeedJS).
+- [ ] **Rombos en los cruces** — hecho (818358c). Donde se cruzan dos calles de distinto material gana la mejor, en todo su ancho, y una que
+  termina en T llena la bocacalle. El shader del piso del demo de WeedJS lee la prioridad y las puntas de `segs`.

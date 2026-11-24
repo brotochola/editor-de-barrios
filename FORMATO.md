@@ -94,7 +94,7 @@ líneas propias.
 | Clase | Dónde | Claves | La clase declara |
 | --- | --- | --- | --- |
 | `Cara` | prefab de casa | `textures`, `frame`, `x`, `y`, `scaleX`, `scaleY`, `skewX`, `skewY`, `tint`, `sortOffsetY`, `innerZ`, `faceNormalX`, `faceNormalY`, `faceNormalZ`, `faceHeight` | ancla 0,5 · 0,5 |
-| `Accesorio` | prefab de casa | `textures`, `frame`, `x`, `y`, `scaleX`, `scaleY`, `sortOffsetY`, `innerZ` (un sprite: tanque, aire, antena, maceta; sin normal) | ancla 0,5 · 0,5 |
+| `Accesorio` | prefab de casa | `textures`, `frame`, `x`, `y`, `scaleX`, `scaleY`, `sortOffsetY`, `innerZ`, `faceNormalX`, `faceNormalY`, `faceNormalZ`, `faceHeight` (un sprite: tanque, aire, antena, maceta, mueble de la terraza; su plano es vertical, de frente a la cámara, por su parte de más adelante: así la profundidad por pixel lo pone sobre su techo) | ancla 0,5 · 0,5 |
 | `Ventana` | prefab de casa | las de `Cara` sin `tint`; sus cuadros, de la hoja `ventanas` (sin luz) | ancla 0,5 · 0,5; su alfa (apagada de día) |
 | `Grafiti` | entidad `Casa` | las de `Cara` y `alpha` (grafitis, firmas, carteles pegados, enredaderas) | ancla 0,5 · 0,5 |
 | `Rama` | prefab de árbol, `attached` | `textures`, `frame`, `x`, `y` (respecto del pie), `scaleX`, `scaleY`, `rotation`, `anchorX`, `anchorY`, `innerZ` (orden dentro del árbol: negativo detrás del tronco), `sortOffsetY`, `sway` (0 o 1), `swayAmplitude`, `swayFrequency` | |
@@ -185,12 +185,15 @@ atlas al cargar.
 - `piso.bin.gz`: los datos del shader del piso (en el demo, `floor.frag`/`floor.wgsl`), partes seguidas alineadas a 4 bytes;
   `META.pisoPartes` dice `nombre: [desde, largo]` de cada una:
   - `cellA`, `cellB` (CW × CH celdas de `GC` = 0,5 m, RGBA8): en `cellA` dos calles candidatas (id + 1 en 16 bits, 0 ninguna) y en
-    `cellB` la tercera, el tipo de vereda (| 16 si está rota) y el piso del patio (| 16 si está gastado);
+    `cellB` la tercera, el tipo de vereda (| 16 si está rota; tierra donde faltan las baldosas) y el piso del patio (| 16 si está gastado);
   - `wealth` (WG × HG celdas de 10 m, u8): la riqueza;
   - `noise` (256 × 256, RGBA8): cuatro ruidos;
   - `segs` (NS calles × 48 bytes): 24 números u16 en punto fijo por calle: a.x, a.y, dir.x, dir.y, n.x, n.y, largo, medio ancho,
-    vereda, cantero, clase, riqueza, tipo, material, ancho del cantero, 0 y hasta 8 cruces (posiciones: (v + 20) · 50; vectores:
-    (v + 1) · 32 767,5; largos: v · 50; anchos: v · 1000; enteros tal cual; 65 535 = ninguno);
+    vereda, cantero, prioridad, riqueza, tipo, material, 0 (era la franja de pasto de la vereda), puntas y hasta 8 cruces (posiciones:
+    (v + 20) · 50; vectores: (v + 1) · 32 767,5; largos: v · 50; anchos: v · 1000; enteros tal cual; 65 535 = ninguno). La prioridad es la
+    clase (4 avenida, 3 calle, 2 pasaje, 1 pasillo) más 5000 por escalón de material (4 asfalto, 3 adoquín, 2 asfalto roto, 1 tierra): en
+    la calzada de varias calles gana la de menos (distancia − medio ancho) − prioridad · 0,01. Las puntas, un byte por extremo (a, y b · 256):
+    0, termina en redondo; v, llena la bocacalle: sigue (v − 1) · 0,1 m, en todo su ancho, sobre la calzada de calles peores;
   - `pits` (PW × PH celdas de 2 m, RGBA8): una cazuela por celda: su centro en la celda, su ángulo, su tipo (| 4 con pasto);
   - `patios` (CW × CH, u8): el rumbo de cada lote, módulo 90° en 256 pasos (las baldosas del patio van alineadas con la casa).
 - `transito.bin.gz`: la grilla del tránsito, `META.transito.W` × `H` celdas de 1 m, Uint16: bits 0-3 la velocidad máxima (1 = 20 km/h,

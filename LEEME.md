@@ -92,10 +92,16 @@ mece, y la silueta entera, la sombra.
   de 1,8 m (tapia o ladrillo) o alambrado a los costados y al fondo. Cada fondo, de su semilla: un jardín lindo, abandonado o el de
   siempre; baldosas pegadas a la casa, alineadas con ella, y detrás su jardín.
 - **Calles y veredas parejas:** un solo material por calle y un solo tipo de vereda por manzana. El knob `ancho` multiplica calzadas y
-  veredas.
+  veredas. En un cruce gana la calle de mejor material (asfalto, adoquín, asfalto roto, tierra), en todo su ancho; si termina ahí, llena la
+  bocacalle.
+- **Veredas porteñas:** baldosa o cemento, sin franja de pasto: cada árbol en su cazuela, pegada al cordón, con lo que plantan los vecinos
+  o con yuyos. Más pobreza, más rotas (baldosas partidas, flojas o que faltan, con tierra, cascotes y yuyos), y cada frentista tiene la
+  suya; en la villa no hay vereda. Knob `veredasRotas`.
+- **Techos y terrazas:** los colores de las fotos aéreas de Parque Chas (rojos, blancos, gris claro y algún verde) y lo que la gente tiene
+  arriba: parrilla, mesa y sillas, reposeras, sombrilla, macetas, pelopincho, quincho, cajones.
 - **Esquinas:** ochava en las esquinas casi en escuadra, con el negocio en la ochava (almacén, bar, kiosco, farmacia…); en las que no
   son en escuadra, una casa con la forma de la esquina, como las de la rotonda de Parque Chas.
-- **Plantas:** macetas contra los frentes, plantas en los patios (en baldosa, en maceta), canteros y cazuelas de vereda, enredaderas,
+- **Plantas:** macetas contra los frentes, plantas en los patios (en baldosa, en maceta), cazuelas de vereda, enredaderas,
   jardineras y helechos en las fachadas. Knob `plantas`.
 - **Pintadas** (`graffiti.js`), según un relevamiento de las paredes porteñas: mensajes personales, barras y fútbol, bandas,
   consignas, poesía de pared, firmas y bombas, avisos y, en la villa, la fe de cada comunidad.
