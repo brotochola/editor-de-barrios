@@ -4,6 +4,10 @@
 const World = (() => {
   const { rng, vnoise } = R3;
   const CLS = { ave: 4, calle: 3, pasaje: 2, pasillo: 1 };
+  // en un cruce gana la calle de mejor material, en todo su ancho (asfalto sobre adoquín, sobre asfalto roto, sobre tierra); entre iguales,
+  // la que tiene el punto más adentro (por la mitad de la esquina: no se nota, es el mismo material). s.prio es lo que se compara con la
+  // distancia (m · 100, como cls): PRIO por escalón, más que el ancho de cualquier calle
+  const RANGO = { asf: 4, adoquin: 3, roto: 2, tierra: 1, pasillo: 0 }, PRIO = 5000;
   // los 48 rumbos de pantalla de los autos (cada 7,5°) pasados a ángulos del mundo (proyección oblicua: x + K·y, −SYN·y)
   const TAU = 2 * Math.PI, ANG = (() => { const o = []; for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24, dy = -Math.sin(a) / R3.SYN, dx = Math.cos(a) + R3.K * Math.sin(a) / R3.SYN;
     o.push(((Math.atan2(dy, dx) % TAU) + TAU) % TAU); } return o.sort((a, b) => a - b); })();
@@ -182,6 +186,16 @@ const World = (() => {
         if (mat === s.mat) continue;
         // lo que depende del material: la vereda de tierra es más ancha
         s.mat = mat; s.sw = mat === "tierra" ? Math.max(s.sw0, 2.6) : s.sw0; } }
+    for (const s of segs) { s.rango = RANGO[s.mat]; s.prio = s.cls + s.rango * PRIO; }
+    // las puntas: una calle que termina contra otras peores (una T) llena la bocacalle hasta el borde de enfrente, en vez de terminar en
+    // redondo. s.punta[0 la de a, 1 la de b] = cuánto sigue (m), donde hay una calle peor; −1: no es de esas (termina en redondo o sigue)
+    for (const s of segs) { s.punta = [-1, -1]; if (s.type === "pasillo") continue;
+      [s.a, s.b].forEach((p, e) => { let sigue = -1;
+        for (const o of segs) { if (o === s || o.type === "pasillo" || Math.abs(o.a[0] - p[0]) > o.len + 2 || Math.abs(o.a[1] - p[1]) > o.len + 2 || segDist(o, p[0], p[1]).d > 1.5) continue;
+          if (o.rango >= s.rango) { sigue = -1; return; }
+          const sen = Math.abs(s.dir[0] * o.dir[1] - s.dir[1] * o.dir[0]), cos = Math.abs(s.dir[0] * o.dir[0] + s.dir[1] * o.dir[1]);
+          sigue = Math.max(sigue, sen > .35 ? (o.hw + s.hw * cos) / sen : 0); }
+        s.punta[e] = Math.min(25, sigue); }); }
     // ---------- índice espacial de calles
     const B = 16, GW = Math.ceil(MW / B) + 2, GH = Math.ceil(MH / B) + 2, buckets = Array.from({ length: GW * GH }, () => []);
     for (const s of segs) { const rad = s.hw + s.sw + 1.5;
@@ -196,37 +210,29 @@ const World = (() => {
     const ROTONDAS = ((RM && RM.rotondas) || []).map(q => [q[0], q[1], q[2], q[2] + (q[3] - q[2]) * C.ancho]);   // la calzada, con las calles más anchas
     function enRotonda(x, y) { for (let i = 0; i < ROTONDAS.length; i++) { const q = ROTONDAS[i], dx = x - q[0], dy = y - q[1], d2 = dx * dx + dy * dy;
         if (d2 < q[3] * q[3]) return d2 < q[2] * q[2] ? 2 : 1; } return 0; }
-    // clasificación de un punto (sin lotes)
-    // igual que classify pero sin crear objetos: escribe en "o" (k: 0 nada, 1 calzada, 2 vereda) — para el horneado del piso
+    // clasificación de un punto (sin lotes), sin crear objetos: escribe en "o" (k: 0 nada, 1 calzada, 2 vereda) — para el horneado del piso
     function classifyInto(x, y, o) {
-      let rk = 0, wk = 0, rs = null, ws = null, rd = 0, rt = 0, rds = 0, wd = 0, wt = 0, wds = 0;
+      let rk = 0, wk = 0, rs = null, ws = null, rd = 0, rt = 0, rds = 0, wd = 0, wt = 0, wds = 0, peor = 9, es = null, et = 0, eds = 0;   // es: la calle cuya punta llena este punto
       const gx = Math.floor(x / B), gy = Math.floor(y / B);
       if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) { const L = buckets[gy * GW + gx];
         for (let i = 0; i < L.length; i++) { const s = L[i];
           const px = x - s.a[0], py = y - s.a[1], t = px * s.dir[0] + py * s.dir[1], tc = t < 0 ? 0 : t > s.len ? s.len : t;
           const dx = x - (s.a[0] + s.dir[0] * tc), dy = y - (s.a[1] + s.dir[1] * tc), d = Math.sqrt(dx * dx + dy * dy), ds = px * s.n[0] + py * s.n[1];
-          if (d < s.hw) { const k = (d - s.hw) - s.cls * .01; if (!rs || k < rk) { rs = s; rk = k; rd = d; rt = t; rds = ds; } }
+          const pt = t < 0 ? s.punta[0] : t > s.len ? s.punta[1] : -1;
+          if (pt >= 0 && Math.abs(ds) < s.hw) { if ((t < 0 ? -t : t - s.len) < pt && (!es || s.prio > es.prio)) { es = s; et = t; eds = ds; } }
+          else if (d < s.hw) { const k = (d - s.hw) - s.prio * .01; if (s.rango > 0 && s.rango < peor) peor = s.rango; if (!rs || k < rk) { rs = s; rk = k; rd = d; rt = t; rds = ds; } }
           else if (s.sw > 0 && d < s.hw + s.sw) { const k = d - s.hw - s.sw; if (!ws || k < wk) { ws = s; wk = k; wd = d; wt = t; wds = ds; } } } }
+      if (es && rs && es.rango > rs.rango) { rs = es; rd = Math.abs(eds); rt = et; rds = eds; } else es = null;
       if (ROTONDAS.length) { const rz = enRotonda(x, y);
         if (rz === 2) { o.k = 0; o.s = null; return o; }
         if (rz === 1 && !rs) { let bd = 1e9; const L = near(x, y); for (let i = 0; i < L.length; i++) { const s = L[i], q = segDist(s, x, y); if (q.d < bd) { bd = q.d; rs = s; rd = q.d; rt = q.t; rds = q.ds; } } } }
-      if (rs) { o.k = 1; o.s = rs; o.d = rd; o.t = rt; o.ds = rds; } else if (ws) { o.k = 2; o.s = ws; o.d = wd; o.t = wt; o.ds = wds; } else { o.k = 0; o.s = null; }
+      // (cruza: el punto también es de una calle peor, que esta tapa; punta: es de su punta)
+      o.punta = !!es;
+      if (rs) { o.k = 1; o.s = rs; o.d = rd; o.t = rt; o.ds = rds; o.cruza = peor < rs.rango; } else if (ws) { o.k = 2; o.s = ws; o.d = wd; o.t = wt; o.ds = wds; } else { o.k = 0; o.s = null; }
       return o;
     }
-    function classify(x, y) {
-      let road = null, rk = 0, walk = null, wk = 0;
-      for (const s of near(x, y)) {
-        const q = segDist(s, x, y);
-        if (q.d < s.hw) { const k = (q.d - s.hw) - s.cls * .01; if (!road || k < rk) { road = { s, ...q }; rk = k; } }
-        else if (s.sw > 0 && q.d < s.hw + s.sw) { const k = q.d - s.hw - s.sw; if (!walk || k < wk) { walk = { s, ...q }; wk = k; } }
-      }
-      if (ROTONDAS.length) { const rz = enRotonda(x, y);
-        if (rz === 2) return null;
-        if (rz === 1 && !road) { let bd = 1e9; for (const s of near(x, y)) { const q = segDist(s, x, y); if (q.d < bd) { bd = q.d; road = { s, ...q }; } } } }
-      if (road) return { k: "road", ...road };
-      if (walk) return { k: "walk", ...walk };
-      return null;
-    }
+    // lo mismo, como objeto: {k: "road" o "walk", s, d, t, ds}, o null
+    function classify(x, y) { const o = classifyInto(x, y, {}); return o.k === 0 ? null : { k: o.k === 1 ? "road" : "walk", s: o.s, d: o.d, t: o.t, ds: o.ds }; }
 
     // ---------- cruces (sendas, nomencladores, semáforos)
     const inters = [];

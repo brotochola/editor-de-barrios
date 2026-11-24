@@ -398,12 +398,12 @@ const Exportar = (() => {
     const NS = W.segs.length, segs = new Uint8Array(NS * 48), ENC = { pos: [20, 50], unit: [1, 32767.5], len: [0, 50], w: [0, 1000], int: [0, 1] };   // pos y len: 2 cm, hasta 1290 m
     W.segs.forEach((s, k) => { s._gid = k; const cr = s.cross.slice(0, 8); while (cr.length < 8) cr.push(null);
       const vals = [[s.a[0], "pos"], [s.a[1], "pos"], [s.dir[0], "unit"], [s.dir[1], "unit"], [s.n[0], "unit"], [s.n[1], "unit"], [s.len, "len"], [s.hw, "w"], [Math.max(0, s.sw), "w"], [s.med || 0, "w"],
-        [s.cls, "int"], [s.w, "w"], [TYPE[s.type], "int"], [MAT[s.mat], "int"], [0, "w"], [0, "int"], ...cr.map(t => [t, "pos"])];
+        [s.prio, "int"], [s.w, "w"], [TYPE[s.type], "int"], [MAT[s.mat], "int"], [0, "w"], [Math.min(254, Math.round((s.punta[0] + (s.punta[0] < 0 ? 1 : .1)) * 10)) | Math.min(254, Math.round((s.punta[1] + (s.punta[1] < 0 ? 1 : .1)) * 10)) << 8, "int"], ...cr.map(t => [t, "pos"])];
       vals.forEach(([v, e], m) => { const [off, sc] = ENC[e]; const q = v == null ? 65535 : Math.max(0, Math.min(65534, Math.round((v + off) * sc))); segs[k * 48 + m * 2] = q & 255; segs[k * 48 + m * 2 + 1] = q >> 8; }); });
     for (let j = 0; j < CHh; j++) { if (j % 64 === 0) { progreso("piso " + Math.round(j / CHh * 100) + "%", .86 + j / CHh * .1); await espera(); }
       for (let i = 0; i < CW; i++) {
         const x = (i + .5) * GC, y = (j + .5) * GC, o = (j * CW + i) * 4, cand = [];
-        for (const s of W.near(x, y)) { const q = World.segDist(s, x, y); if (q.d < s.hw + Math.max(0, s.sw) + .8) cand.push([q.d < s.hw + .4 ? 0 : 1, -s.cls, q.d, s]); }
+        for (const s of W.near(x, y)) { const q = World.segDist(s, x, y); if (q.d < s.hw + Math.max(0, s.sw) + .8) cand.push([q.d < s.hw + .4 ? 0 : 1, -s.prio, q.d, s]); }
         cand.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
         const id = (k) => cand[k] ? cand[k][3]._gid + 1 : 0, a = id(0), b = id(1), c = id(2);
         cellA[o] = a & 255; cellA[o + 1] = a >> 8; cellA[o + 2] = b & 255; cellA[o + 3] = b >> 8; cellB[o] = c & 255; cellB[o + 1] = c >> 8;

@@ -104,7 +104,7 @@ const Ground = (() => {
         return true; } }
     return false;
   }
-  const cl = { k: 0, s: null, d: 0, t: 0, ds: 0 };
+  const cl = { k: 0, s: null, d: 0, t: 0, ds: 0, cruza: false, punta: false };
   function pixel(W, wx, wy) {
     if (wx < 0 || wy < 0 || wx > W.MW || wy > W.MH) return set(40, 46, 36);
     const ix = (wx * SF) | 0, iy = (wy * SF) | 0;
@@ -112,7 +112,8 @@ const Ground = (() => {
     if (c.k === 1) {
       const s = c.s, ds = c.ds, ad = Math.abs(ds), edge = s.hw - c.d;
       // filo del cordón (la cara vertical dependía de la cámara; ahora la cámara gira)
-      if (s.sw > 0 && s.mat !== "tierra" && s.mat !== "pasillo" && edge < .07) return set(112, 110, 104);
+      // (donde tapa a una calle peor, sin cordón ni líneas: la bocacalle)
+      if (s.sw > 0 && s.mat !== "tierra" && s.mat !== "pasillo" && edge < .07 && !c.cruza) return set(112, 110, 104);
       if (s.mat === "pasillo") return W.wealthAt(wx, wy) > .18 || S(N.b, ix, iy) > .5 ? tiles(c.t, ad, ix, iy, "cem", true) : dirt(ix, iy);
       if (s.mat === "tierra") {
         if (s.type !== "pasillo" && s.sw > 0 && edge < 1.4) {     // zanja
@@ -127,9 +128,9 @@ const Ground = (() => {
         return;
       }
       // asfalto / roto / avenida
-      if (s.type === "ave" && ad < s.med) { if (s.med - ad < .15) return set(214, 210, 200); return grass(ix, iy, .3); }
-      if (s.type === "ave" && ad < s.med + .12) return set(150, 148, 142);
-      if (s.sw > 0 && edge < .4) { const f = .95 + .08 * S(N.g, ix, iy); return set(160 * f, 158 * f, 152 * f); }     // cordón cuneta
+      if (s.type === "ave" && ad < s.med && !c.punta) { if (s.med - ad < .15) return set(214, 210, 200); return grass(ix, iy, .3); }
+      if (s.type === "ave" && ad < s.med + .12 && !c.punta) return set(150, 148, 142);
+      if (s.sw > 0 && edge < .4 && !c.cruza) { const f = .95 + .08 * S(N.g, ix, iy); return set(160 * f, 158 * f, 152 * f); }     // cordón cuneta
       if (s.mat === "adoquin") adoquin(c.t, ad, ix, iy); else asphalt(ix, iy);
       if (s.mat === "roto") {
         const ph = S(N.c, ix + 300, iy + 120), pb = S(N.b, ix + 13, iy + 77);
@@ -139,7 +140,9 @@ const Ground = (() => {
         if (S(N.b, ix * 2, iy * 2) > .82 && S(N.g, ix, iy) > .5) return set(32, 32, 36);
       }
       // sendas peatonales
+      if (c.punta) return;
       for (let i = 0; i < s.cross.length; i++) if (Math.abs(c.t - s.cross[i]) < 1.5) { if ((ad + 10) % 1 < .55 && S(N.g, ix, iy) > .1) set(210, 208, 198); return; }
+      if (c.cruza) return;
       if (s.type === "ave") { const lane = Math.abs(ad - (s.med + (s.hw - s.med) / 2)); if (lane < .07 && (c.t % 6) < 3) set(214, 212, 204); }
       else if (s.mat === "asf" && s.w > .3 && ad < .07 && (c.t % 5) < 2.5) { if (s.w > .6) set(230, 200, 80); else set(214, 212, 204); }
       return;
