@@ -4,26 +4,28 @@
   const pl = planck, V2 = pl.Vec2;
   const MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 760;
   const loadImg = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error("no cargó una imagen")); i.src = src; });
-  // atlas v4 + los árboles procedurales (a la escala del barrio) en la franja libre de abajo
-  const atlasImg = await (async () => { const im = await loadImg(ASSETS_PNG), cv = document.createElement("canvas"); cv.width = 2048; cv.height = 3072;
-    const g = cv.getContext("2d"); g.drawImage(im, 0, 0); let x = 0, y = im.height + 2, rowH = 0;
-    for (const t of Arboles.TIPOS) { const v = Arboles.render(t).vista; if (x + v.w > 2048) { x = 0; y += rowH + 2; rowH = 0; }
-      g.drawImage(v.canvas, x, y); ASSETS.frames["arbol_" + t] = { x, y, w: v.w, h: v.h, ox: Math.round(v.ox), oy: Math.round(v.oy) }; x += v.w + 2; rowH = Math.max(rowH, v.h); }
+  // atlas v4 + los árboles procedurales y los objetos, con todos sus píxeles: la placa los dibuja a la escala del barrio (tw, th: lo que
+  // miden en el atlas; w, h: en px de mundo). Achicados acá perdían píxeles, y de cerca se veían rotos. El alto del atlas, el que haga falta
+  const atlasImg = await (async () => { const im = await loadImg(ASSETS_PNG), AW = 4096, g0 = [];   // g0: lo que se dibuja, en orden
+    let x = im.width + 2, y = 0, rowH = 0, x0 = im.width + 2;
+    // primero, la franja a la derecha de la imagen de v4; después, por debajo, todo el ancho
+    const lugar = (w, h) => { if (x + w > AW) { x = x0; y += rowH + 4; rowH = 0; } if (x0 && y + h > im.height) { x0 = 0; x = 0; y = im.height + 4; rowH = 0; } const q = [x, y]; x += w + 4; rowH = Math.max(rowH, h); return q; };
+    for (const t of Arboles.TIPOS) { const A = Arboles.render(t), e = A.escala, [ax, ay] = lugar(A.w, A.h);
+      g0.push([A.canvas, 0, 0, A.w, A.h, ax, ay]); ASSETS.frames["arbol_" + t] = { x: ax, y: ay, tw: A.w, th: A.h, w: A.w * e, h: A.h * e, ox: A.ox * e, oy: A.oy * e }; }
     // objetos (recursos/objetos.js: plantas, macetas, basura, sillas, faroles…, en las hojas de img/objetos, a la escala de los
     // personajes LPC; y lo que queda de la hoja vieja: carteles, piletas, el semáforo, las sombras): una imagen por hoja. El visor los usa a
-    // la escala del barrio (sin suavizar: son pixel art); el exportador dice en qué hoja y cuadro está cada uno (f.hd).
+    // la escala del barrio; el exportador dice en qué hoja y cuadro está cada uno (f.hd).
     // Los grafitis no van al visor: el exportador los pone en las paredes, casa por casa
-    if (typeof OBJETOS !== "undefined") { x = 0; y += rowH + 2; rowH = 0; g.imageSmoothingEnabled = false;
+    if (typeof OBJETOS !== "undefined") {
       const hojas = {}; for (const o of Object.values(OBJETOS.frames)) hojas[o.hoja] ||= loadImg(OBJETOS.hojas + o.hoja + ".png");
       for (const k in hojas) hojas[k] = await hojas[k];
       for (const [n, o] of Object.entries(OBJETOS.frames)) { const e = o.e || OBJETOS.escala, img = hojas[o.hoja];
         const hd = { img, x: o.x, y: o.y, w: o.w, h: o.h, ox: o.ox, oy: o.oy, e, zip: true, hoja: o.hoja, cuadro: o.cuadro, mece: o.mece, tierra: o.tierra, luz: o.luz, on: o.on, chorro: o.chorro, grafiti: o.grafiti };
         if (o.grafiti) { ASSETS.frames[n] = { x: 0, y: 0, w: 0, h: 0, ox: 0, oy: 0, hd }; continue; }
-        const w = Math.ceil(o.w * e), hh = Math.ceil(o.h * e); if (x + w > 2048) { x = 0; y += rowH + 2; rowH = 0; }
-        g.drawImage(img, o.x, o.y, o.w, o.h, x, y, o.w * e, o.h * e);
-        ASSETS.frames[n] = { x, y, w, h: hh, ox: Math.round(o.ox * e), oy: Math.round(o.oy * e), hd }; x += w + 2; rowH = Math.max(rowH, hh); }
-      g.imageSmoothingEnabled = true;
-      if (y + rowH > cv.height) console.warn("el atlas del visor no alcanza:", y + rowH, ">", cv.height); }
+        const [ax, ay] = lugar(o.w, o.h); g0.push([img, o.x, o.y, o.w, o.h, ax, ay]);
+        ASSETS.frames[n] = { x: ax, y: ay, tw: o.w, th: o.h, w: o.w * e, h: o.h * e, ox: o.ox * e, oy: o.oy * e, hd }; } }
+    const cv = document.createElement("canvas"); cv.width = AW; cv.height = Math.ceil(Math.max(im.height, y + rowH) / 64) * 64; const g = cv.getContext("2d");
+    g.drawImage(im, 0, 0); for (const [c, sx, sy, w, h, dx, dy] of g0) g.drawImage(c, sx, sy, w, h, dx, dy, w, h);
     // piezas de fachada (Gemini): R3 las pega en las paredes al hornear las casas
     if (typeof FACHADA !== "undefined") { const fi = await loadImg(FACHADA_PNG), c2 = document.createElement("canvas"); c2.width = fi.width; c2.height = fi.height;
       const g2 = c2.getContext("2d", { willReadFrequently: true }); g2.drawImage(fi, 0, 0);
@@ -534,10 +536,10 @@
         g.imageSmoothingEnabled = false; g.fillStyle = "#3a3f4b"; g.fillRect(0, 0, cv.width, cv.height);
         for (let y = 0; y < cv.height; y += 16) for (let x = (y / 16 % 2) * 16; x < cv.width; x += 32) { g.fillStyle = "#444a57"; g.fillRect(x, y, 16, 16); }
         g.drawImage(atlasImg, 0, 0, cv.width, cv.height);
-        for (const [n, f] of frames) { g.strokeStyle = n === hoverN ? "#ffeb3b" : "rgba(0,229,255,.45)"; g.lineWidth = n === hoverN ? 2 : 1; g.strokeRect(f.x * scale + .5, f.y * scale + .5, f.w * scale, f.h * scale);
-          if (n === hoverN) { g.fillStyle = "#ff4081"; g.beginPath(); g.arc((f.x + f.ox) * scale, (f.y + f.oy) * scale, 4, 0, 7); g.fill(); } }
+        for (const [n, f] of frames) { const tw = f.tw ?? f.w, th = f.th ?? f.h, k = tw / f.w || 1; g.strokeStyle = n === hoverN ? "#ffeb3b" : "rgba(0,229,255,.45)"; g.lineWidth = n === hoverN ? 2 : 1; g.strokeRect(f.x * scale + .5, f.y * scale + .5, tw * scale, th * scale);
+          if (n === hoverN) { g.fillStyle = "#ff4081"; g.beginPath(); g.arc((f.x + f.ox * k) * scale, (f.y + f.oy * k) * scale, 4, 0, 7); g.fill(); } }
         const f = hoverN && ASSETS.frames[hoverN];
-        $("atinfo").innerHTML = f ? `<b>${hoverN}</b> · ${f.w}×${f.h} px · ancla (${f.ox}, ${f.oy}) = punto donde apoya en el piso` : `${frames.length} frames en un PNG de ${atlasImg.width}×${atlasImg.height}. Pasá el mouse para ver cada uno.`;
+        $("atinfo").innerHTML = f ? `<b>${hoverN}</b> · ${f.tw ?? f.w}×${f.th ?? f.h} px · ancla (${Math.round(f.ox * ((f.tw ?? f.w) / f.w || 1))}, ${Math.round(f.oy * ((f.tw ?? f.w) / f.w || 1))}) = punto donde apoya en el piso` : `${frames.length} frames en un PNG de ${atlasImg.width}×${atlasImg.height}. Pasá el mouse para ver cada uno.`;
       } else {
         const baked = houses.filter(o => o.h3);
         const cols = Math.max(1, Math.floor((box.clientWidth - 40) / 150)); cv.width = cols * 150; cv.height = Math.max(150, Math.ceil(baked.length / cols) * 150);
@@ -547,7 +549,7 @@
       }
     }
     cv.addEventListener("mousemove", (e) => { if (mode !== "sprites") return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width / scale, y = (e.clientY - r.top) * cv.height / r.height / scale;
-      const hit = frames.find(([, f]) => x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h); const n = hit ? hit[0] : null; if (n !== hoverN) { hoverN = n; draw(); } });
+      const hit = frames.find(([, f]) => x >= f.x && y >= f.y && x < f.x + (f.tw ?? f.w) && y < f.y + (f.th ?? f.h)); const n = hit ? hit[0] : null; if (n !== hoverN) { hoverN = n; draw(); } });
     $("atSprites").onclick = () => { mode = "sprites"; draw(); }; $("atBaked").onclick = () => { mode = "baked"; draw(); };
     $("atClose").onclick = () => box.style.display = "none";
     return { toggle() { const o = box.style.display === "block"; box.style.display = o ? "none" : "block"; if (!o) draw(); } };
