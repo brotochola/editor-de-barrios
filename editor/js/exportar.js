@@ -145,7 +145,7 @@ const Exportar = (() => {
     // (el punto más al frente de las cajas apoyadas: de ahí cuelgan el colisionador y la sombra) con sus grafitis
     // una pieza de caras.js (o de paredes.js): [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y,
     // tinte, y de orden (la de su plano: px de mundo desde el origen de la casa), innerZ(, normal x, y, z (m del mundo, ya girada), altura
-    // del centro (m)(, alfa))]; sin normal, un accesorio. El lugar, relativo al pie; sortOffsetY, relativo a la pieza: la y de orden del
+    // del centro (m)(, alfa))]. El lugar, relativo al pie; sortOffsetY, relativo a la pieza: la y de orden del
     // plano llevada al pie y redondeada antes de restar, así todas las piezas de un mismo plano quedan con la misma (y + sortOffsetY) y
     // las ordena innerZ
     const lugar = (t, Jf) => { const x = r2(t[1] - Jf[0]), y = r2(t[2] - Jf[1]); return { x, y, so: r2(r2(t[8] - Jf[1]) - y) }; };
@@ -153,7 +153,8 @@ const Exportar = (() => {
       return { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], skewX: t[5], skewY: t[6], tint: t[7], sortOffsetY: L.so, innerZ: t[9],
         faceNormalX: r4(t[10]), faceNormalY: r4(K * t[10] - t[11]), faceNormalZ: r4(t[12]), faceHeight: r3(t[13] * SF) }; };
     const piezaCara = (R, t, Jf) => R.agregar(cuadroDe(t[0]), cara(t, Jf));
-    const piezaAcc = (R, t, Jf) => { const L = lugar(t, Jf); R.agregar(cuadroDe(t[0]), { x: L.x, y: L.y, scaleX: t[3], scaleY: t[4], sortOffsetY: L.so, innerZ: t[9] }); };
+    // un accesorio: un sprite parado en un plano vertical, de frente a la cámara (caras.js), sin tinte ni skew
+    const piezaAcc = (R, t, Jf) => { const { skewX, skewY, tint, ...c } = cara(t, Jf); R.agregar(cuadroDe(t[0]), c); };
     // una ventana prendida: como una cara (en el plano de su pared, encima de la ventana), sin tinte (va siempre blanco: la clase de la escena
     // decide su alfa, apagada de día)
     const piezaVentana = (R, t, Jf) => { const c = cara(t, Jf); delete c.tint; R.agregar(cuadroDe(t[0]), c); };
@@ -170,7 +171,7 @@ const Exportar = (() => {
         if (col) config.col = col; else if (!o.collider) config.r = r1(.15 * PXM);
         if (cts.length) { config.sp = sombraPts(cts, foot); }
         const caras = new Registro("Cara"), acc = new Registro("Accesorio"), vent = new Registro("Ventana");
-        for (const t of H.variantes[id]) if (t.length < 14) piezaAcc(acc, t, Jf); else if (t[14] === 1) piezaVentana(vent, t, Jf); else piezaCara(caras, t, Jf);
+        for (const t of H.variantes[id]) if (t[14] === 2) piezaAcc(acc, t, Jf); else if (t[14] === 1) piezaVentana(vent, t, Jf); else piezaCara(caras, t, Jf);
         const decorations = [caras.salida(DEF_CARA), acc.salida({ sortOffsetY: 0, innerZ: 0 }), vent.salida(DEF_CARA)].filter(Boolean);
         prefabs[nombre] = { class: "Casa", config, decorations };
         pv = { nombre, config, nPiezas: caras.n + acc.n, nVent: vent.n, nSp: config.sp ? config.sp.length / 3 : 0 }; porVariante.set(id, pv);

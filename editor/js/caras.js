@@ -360,7 +360,9 @@ const Caras = (() => {
       const res = Houses.accesorio(a, oct * Math.PI / 4).render({ groundShadow: false });
       const cv = res.canvas, d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
       const T = { w: cv.width, h: cv.height, d: new Uint8ClampedArray(d) }, reg = registrar(T, "a");
-      e = { reg, ax: res.ax, ay: res.ay }; sprites.set(k, e); return e;
+      // (pie: su fila opaca más baja, en texeles: lo más adelante que llega)
+      let pie = T.h; for (let vacia = true; vacia && pie > 1; pie -= vacia ? 1 : 0) for (let x = 0; x < T.w && vacia; x++) if (d[((pie - 1) * T.w + x) * 4 + 3] > 128) vacia = false;
+      e = { reg, ax: res.ax, ay: res.ay, pie }; sprites.set(k, e); return e;
     }
     const claveDiseno = (spec) => { const { a, ph, ...resto } = spec; return JSON.stringify(resto); };   // (ph: el ángulo exacto de una pared)
     Houses.setKit(true);
@@ -515,7 +517,10 @@ const Caras = (() => {
         if (it.acc) { const { sp, p, P } = it.acc, k = 1 / DET, x0 = p[0] - sp.ax * k, y0 = p[1] - sp.ay * k, w = sp.reg.w * k, h = sp.reg.h * k;
           // el sprite del accesorio: el cuadro entero, anclado donde cae su origen, sin skew
           const g = sp.reg.grid[0]; if (sp.reg.grid.length !== 1) console.warn("accesorio en más de una pieza", g.nombre);
-          accs.push({ rank: r, cuadro: g.nombre, p: [x0 + w / 2, y0 + h / 2], sx: k, sy: k, kx: 0, ky: 0, tn: 0xffffff, iz: 0, suelo: J([P[0], P[1], 0])[1], acc: true, poli: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]] });
+          accs.push({ rank: r, cuadro: g.nombre, p: [x0 + w / 2, y0 + h / 2], sx: k, sy: k, kx: 0, ky: 0, tn: 0xffffff, iz: 0, suelo: J([P[0], P[1], 0])[1], acc: true,
+            // su plano: vertical, de frente a la cámara, por su parte de más adelante (WeedJS ordena pixel por pixel con la profundidad de los
+            // planos, y un sprite sin plano, por su y: uno colgado a la altura del techo quedaba detrás de la casa). z: la altura de su centro (m)
+            n: [0, -1, 0], z: (J([P[0], P[1], 0])[1] + (sp.pie - sp.ay) * k - (y0 + h / 2)) / (R3.CZ * R3.SF), poli: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]] });
           continue; }
         let q = it.q; const T = q.reg;
         // una cara lisa (la textura blanca) o un triángulo liso (TRI) en la orientación que deja escala y skew sanos: con su borde u
@@ -553,10 +558,11 @@ const Caras = (() => {
       for (const t of todas) { const k = "p_" + (t.acc ? "accesorio" : t.borde ? "borde" + (t.bk ? "_" + t.bk : "") : t.cuadro === "_white" ? "liso" : t.pre === "m" ? "fondo" : t.pre === "d" ? "dibujo" : t.pre === "f" ? "fachada" : t.pre === "r" ? "techo" : t.pre === "v" ? "ventana" : "propia"); st[k] = (st[k] || 0) + (e.n || 1); }
       // cada pieza: [cuadro, x, y (px de mundo desde el origen de la casa), escala x, escala y, skew x, skew y, tinte, y de orden (la de su
       // cara: px de mundo desde el origen de la casa), innerZ(, normal x, y, z (m del mundo, ya girada), altura del centro (m)(, 1: una
-      // ventana prendida, de la hoja «ventanas»))]; sin normal, un accesorio. El lugar y la y de orden sin redondear: el exportador los pasa
+      // ventana prendida, de la hoja «ventanas»; 2: un accesorio))]. El lugar y la y de orden sin redondear: el exportador los pasa
       // al pie de la casa (y redondea igual las de un mismo plano, así la y de orden les queda igual)
+      // (un accesorio: normal (0, −1, 0), de frente a la cámara, y al final 2)
       variantes[e.id] = todas.map(t => { const v = [t.cuadro, t.p[0], t.p[1], r4(t.sx), r4(t.sy), r4(t.kx), r4(t.ky), t.tn, t.suelo, t.iz];
-        if (t.n) v.push(t.n[0], t.n[1], t.n[2], t.z); if (t.ventana) v.push(1); return v; });
+        if (t.n) v.push(t.n[0], t.n[1], t.n[2], t.z); if (t.ventana) v.push(1); else if (t.acc) v.push(2); return v; });
       // el pie de la casa (de donde cuelgan el colisionador y la sombra): el punto más al frente de las cajas apoyadas
       let foot = [0, 0], fy = 1e9;
       for (const cs of D.casters) { if (cs.c[2] - cs.h[2] > .3) continue;
