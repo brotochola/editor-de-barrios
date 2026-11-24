@@ -154,8 +154,9 @@ const World = (() => {
       const VER = (RM && RM.estilo && RM.estilo.vereda) || C.vereda;   // el ancho de vereda del barrio real, si lo trae
       let sw = { ave: VER * 1.45, calle: VER * (w < .3 ? .8 : 1), pasaje: VER * (w < .4 ? .45 : .56), pasillo: 0 }[type] * AN; const sw0 = sw;
       if (mat === "tierra" && type !== "pasillo") sw = Math.max(sw, extra.tierra ? 1.6 : 2.6);
+      if (type !== "pasillo" && mat !== "tierra" && sw >= 2.5) r();   // (este sorteo era el de la franja de pasto: queda, así lo demás no cambia)
       const s = { id: segs.length, a, b, len, dir: [(b[0] - a[0]) / len, (b[1] - a[1]) / len], type, mat, hw, sw, sw0, w, cls: CLS[type],
-        med: type === "ave" ? Math.max(0, Math.min(hw - 2.5, extra.medR ?? C.cantCentral / 2)) : 0, nombre: extra.nombre || "", cantero: type !== "pasillo" && mat !== "tierra" && sw >= 2.5 && r() < (w < .35 ? .45 : .85), cross: [], lots: { 1: [], "-1": [] }, district: d };
+        med: type === "ave" ? Math.max(0, Math.min(hw - 2.5, extra.medR ?? C.cantCentral / 2)) : 0, nombre: extra.nombre || "", cross: [], lots: { 1: [], "-1": [] }, district: d };
       s.n = [-s.dir[1], s.dir[0]];
       segs.push(s); return s;
     };
@@ -179,12 +180,8 @@ const World = (() => {
       for (const s of segs) { if (!parejo(s)) continue; const g = raiz(s.id); let m = largo.get(g); if (!m) largo.set(g, m = new Map()); m.set(s.mat, (m.get(s.mat) || 0) + s.len); }
       for (const s of segs) { if (!parejo(s)) continue; let mat = s.mat, best = 0; for (const [k, l] of largo.get(raiz(s.id))) if (l > best) { best = l; mat = k; }
         if (mat === s.mat) continue;
-        // lo que depende del material: la vereda de tierra es más ancha, y el cantero (con un sorteo propio de la cuadra)
-        s.mat = mat; s.sw = mat === "tierra" ? Math.max(s.sw0, 2.6) : s.sw0;
-        s.cantero = mat !== "tierra" && s.sw >= 2.5 && (Math.imul(s.id + 1, 0x9e3779b1) >>> 0) / 4294967296 < (s.w < .35 ? .45 : .85); } }
-
-    // la franja de pasto junto al cordón (cantero), de un tercio de la vereda, entre 1 y 2,2 m (0: no tiene)
-    for (const s of segs) s.cantW = s.cantero ? Math.min(2.2, Math.max(1, .35 * s.sw)) : 0;
+        // lo que depende del material: la vereda de tierra es más ancha
+        s.mat = mat; s.sw = mat === "tierra" ? Math.max(s.sw0, 2.6) : s.sw0; } }
     // ---------- índice espacial de calles
     const B = 16, GW = Math.ceil(MW / B) + 2, GH = Math.ceil(MH / B) + 2, buckets = Array.from({ length: GW * GH }, () => []);
     for (const s of segs) { const rad = s.hw + s.sw + 1.5;
@@ -560,7 +557,8 @@ const World = (() => {
         ["edificio", 16 * (C.edificios ?? 1) * (w - .45)], ["petit", 12 * (C.edificios ?? 1) * (w - .45)]]);
       const phi = Math.atan2(ux[1], ux[0]);   // local x -> ux ; local -y -> hacia la calle
       const L = { id, q, o, ux, nOut, fw, ld, seg: s, side, w, kind, phi, seed: (r() * 1e9) | 0,
-        vereda: w < .3 ? pickW(r, [["tierra", 4], ["cem", 2], ["vain_d", 1.5], ["pasto", 3]]) : pickW(r, [["vain", 5], ["vain_d", 1.6], ["gris", 2.5], ["cem", 2.5], ["roja", 1], ["tierra", w < .5 ? .6 : 0]]),
+        // la vereda: baldosas o cemento, nunca pasto; en la villa no hay (tierra). Cuánto está rota va aparte (s.rota, más abajo)
+        vereda: ((k) => villa ? "tierra" : k)(w < .3 ? pickW(r, [["cem", 4], ["vain", 3], ["gris", 2], ["tierra", .6]]) : pickW(r, [["vain", 6.6], ["gris", 2.5], ["cem", 2.5], ["roja", 1]])),
         // patio: en la Capital casi no hay pasto (estilo.pasto: cuánto del de siempre); baldosa colorada o cemento
         patio: kind === "baldio" ? "yuyo" : w < .3 ? pickW(r, [["tierra", 4], ["pasto", 2 * PASTO], ["cem", 3]]) : w < .65 ? pickW(r, [["pasto", 2.5 * PASTO], ["cem", 3.5], ["roja", 3]]) : pickW(r, [["pasto", 5 * PASTO], ["cem", 1.5], ["roja", 2]]) };
       // un baldío de cada tres es sólo basura, sobre la tierra (los otros, yuyos y basura): sale de su semilla, no del sorteo
@@ -641,11 +639,34 @@ const World = (() => {
       for (const l of lots) if (l._manz !== undefined && tipoDe.has(l._manz)) l.vereda = tipoDe.get(l._manz);
       for (const sg of segs) { sg.veredaLado = {};
         for (const side of [1, -1]) { const m = deLado(sg, side);
+          // del lado de la villa no hay vereda: tierra (en una avenida, una de cemento)
+          { const t = sg.len / 2, off = side * (sg.hw + sg.sw + 1.5); if (villaAt(sg.a[0] + sg.dir[0] * t + sg.n[0] * off, sg.a[1] + sg.dir[1] * t + sg.n[1] * off)) { sg.veredaLado[side] = sg.type === "ave" ? "cem" : "tierra"; continue; } }
           if (m >= 0 && tipoDe.has(m)) { sg.veredaLado[side] = tipoDe.get(m); continue; }
           const peso = new Map(); let kind = null, best = 0;
           for (const e of sg.lots[side]) if (e.lot.vereda) peso.set(e.lot.vereda, (peso.get(e.lot.vereda) || 0) + (e.t1 - e.t0));
           for (const [k, p] of peso) if (p > best) { best = p; kind = k; }
-          sg.veredaLado[side] = kind; } } }
+          sg.veredaLado[side] = kind || (sg.w < .3 ? "cem" : "vain"); } } }
+    // ---------- veredas rotas: más pobreza, más rotas (casi sanas en lo rico; knob veredasRotas). Cada frentista arregla la suya: el
+    // nivel cambia de lote a lote (su riqueza, su suerte y qué es: un negocio la cuida, frente a un baldío o una obra está peor).
+    // s.rota[lado][metro] = el nivel (0 sana, 1 muy rota). Dónde está rota lo dice un campo suave de 64 × 64 m que se repite, con
+    // valores parejos entre 0 y 1 (el rango de cada celda): la parte rota de una vereda es justo la que dice su nivel
+    const RN = 256, RC = 4, campo = new Float32Array(RN * RN);   // RC: celdas por metro
+    { const rr = rng(seed ^ 0x6d2b79f5), n1 = R3.vnoiseCiclico(RN, RN, 7, rr), n2 = R3.vnoiseCiclico(RN, RN, 3, rr), v = new Float32Array(RN * RN), orden = new Uint32Array(RN * RN);
+      for (let i = 0; i < v.length; i++) { v[i] = .62 * n1[i] + .38 * n2[i]; orden[i] = i; }
+      orden.sort((a, b) => v[a] - v[b]); for (let i = 0; i < v.length; i++) campo[orden[i]] = i / v.length; }
+    { const nivel = (w) => Math.pow(Math.max(0, Math.min(1, (.85 - w) / .6)), 1.9) * (C.veredasRotas ?? 1);
+      const CUIDA = { negocio: .6, negocio_casa: .7, edificio: .35, petit: .35, esquina: .7, esquinaChas: .7, baldio: 1.7, obra: 1.4, galpon: 1.3, plaza: .6 };
+      const azar = (k) => (Math.imul(k ^ (k >>> 15), 0x2c1b3c6d) >>> 8) / 16777216;
+      for (const s of segs) { s.rota = {}; const n = Math.ceil(s.len) + 1;
+        for (const side of [1, -1]) { const L = s.rota[side] = new Float32Array(n);
+          for (let i = 0; i < n; i++) L[i] = nivel(s.w) * (.35 + 1.3 * azar((s.id + 1) * 7919 + (side > 0 ? 0 : 104729) + Math.floor(i / 9) * 613));
+          for (const e of s.lots[side]) { const l = e.lot, v = nivel(l.w) * (CUIDA[l.kind] ?? 1) * (.35 + 1.3 * azar(l.seed));
+            for (let i = Math.max(0, Math.floor(e.t0)); i < Math.min(n, Math.ceil(e.t1)); i++) L[i] = v; } } } }
+    // cómo está la vereda de ese lado de s en (x, y): t a lo largo, d desde el cordón (m). 0 sana; 1 rota (baldosas partidas, flojas,
+    // emparchadas); 2 sin baldosas: tierra, cascotes y yuyos (más junto al cordón)
+    const roturaEn = (s, side, t, d, x, y) => { const R = s.rota[side], L = Math.min(1.3, R[t < 0 ? 0 : t >= R.length ? R.length - 1 : t | 0]); if (L < .02) return 0;
+      const ox = Math.imul(s.id + 1, 73) + (side > 0 ? 0 : 131), v = campo[((((y * RC) | 0) + Math.imul(s.id, 41)) & (RN - 1)) * RN + ((((x * RC) | 0) + ox) & (RN - 1))], cordon = d < 1 ? 1.6 : 1;
+      return v < L * .17 * cordon ? 2 : v < L * .6 ? 1 : 0; };
     const lotAt = (x, y) => { const gx = (x * LR) | 0, gy = (y * LR) | 0; if (gx < 0 || gy < 0 || gx >= LW || gy >= LH) return null; const i = lotGrid[gy * LW + gx]; return i >= 0 ? lots[i] : null; };
     // el piso de un lote en (x, y), como lo pinta el exportador. Una casa con fondo (barrio.js: lot.patioV): el patio de baldosas de su
     // material (lot.piso) hasta patioV desde el frente, y después su jardín (lot.jardin). Si no: el del patio en los primeros 13 m desde
@@ -654,7 +675,7 @@ const World = (() => {
       if (lot.patioV != null) return v > lot.patioV ? lot.jardin : lot.piso;
       return lot.patio !== "yuyo" && lot.kind !== "plaza" && lot.kind !== "sendero" && lot.kind !== "cancha" && v > 13 && PASTO >= .5 ? (lot.w < .3 ? "tierra" : "pasto") : lot.patio; };
     const pisoEn = (x, y) => { const l = lotAt(x, y); return l ? pisoLote(l, x, y) : null; };
-    return { MW, MH, MG, dentro, segs, lots, districts, inters, classify, classifyInto, lotAt, pisoLote, pisoEn, wealthAt, near, raw, plazas, villaAt, zona, real: RM ? RM.nombre : null, carpeta: RM ? (RM.carpeta || "carabobo") : "barrio", estilo: (RM && RM.estilo) || {}, inicio: RM ? RM.inicio : null,
+    return { MW, MH, MG, dentro, segs, lots, districts, inters, classify, classifyInto, lotAt, pisoLote, pisoEn, wealthAt, near, raw, plazas, villaAt, zona, roturaEn, real: RM ? RM.nombre : null, carpeta: RM ? (RM.carpeta || "carabobo") : "barrio", estilo: (RM && RM.estilo) || {}, inicio: RM ? RM.inicio : null,
       arbolesReales: RM && RM.arboles ? { especies: RM.especies, lista: RM.arboles } : null, rotondas: ROTONDAS, pasto: PASTO };
   }
 

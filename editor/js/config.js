@@ -24,6 +24,7 @@ const CFG = (() => {
     ["Calles", "pasillo", "Ancho de pasillo", 1, 3, .1, 1.8, "m", "world", "Pasillos de villa."],
     ["Calles", "ancho", "Calles y veredas más anchas", .6, 2, .05, 1.5, "×", "world", "Multiplica las calzadas y las veredas (también las de un barrio real, y la calzada de su rotonda); los pasillos no. La franja de pasto junto al cordón crece con la vereda."],
     ["Calles", "vereda", "Vereda", 1.5, 6, .1, 3.8, "m", "world", "En zonas pobres es más angosta. Un barrio real puede traer la suya (Parque Chas: 4,2 m, la mediana del censo de arbolado)."],
+    ["Calles", "veredasRotas", "Veredas rotas", 0, 3, .1, 1, "×", "world", "Más pobreza, más rotas: baldosas partidas, flojas o que faltan, con tierra, cascotes y yuyos. Cada frentista tiene la suya. 0 = todas sanas; en las villas no hay vereda."],
     ["Calles", "manzana", "Tamaño de manzanas", .5, 2, .05, 1, "×", "world", ""],
     ["Calles", "pasajes", "Pasajes por manzana", 0, 1, .05, .25, "prob.", "world", ""],
     ["Calles", "adoquines", "Calles de adoquines", 0, 2.5, .1, 1, "×", "world", "Cuántas calles de barrios medios y ricos son de adoquines (1× ≈ un tercio)."],

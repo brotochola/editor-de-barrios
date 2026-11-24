@@ -391,13 +391,13 @@ const Exportar = (() => {
     progreso("piso", .86); await espera();
     const GC = .5, CW = Math.ceil(MW / GC), CHh = Math.ceil(MH / GC), cellA = new Uint8Array(CW * CHh * 4), cellB = new Uint8Array(CW * CHh * 4);
     const TYPE = { ave: 0, calle: 1, pasaje: 2, pasillo: 3 }, MAT = { asf: 0, roto: 1, tierra: 2, pasillo: 3, adoquin: 4 };
-    const VER = { tierra: 1, vain: 2, gris: 3, roja: 3, cem: 4, pasto: 5 }, PAT = { pasto: 1, tierra: 2, yuyo: 3, roja: 4, cem: 5, sint: 1, calcareo: 6, ceramico: 7, ladrillo: 8, gris: 9 };
+    const VER = { tierra: 1, vain: 2, gris: 3, roja: 3, cem: 4 }, PAT = { pasto: 1, tierra: 2, yuyo: 3, roja: 4, cem: 5, sint: 1, calcareo: 6, ceramico: 7, ladrillo: 8, gris: 9 };
     // el rumbo de cada lote, por celda (módulo 90°, en 256 pasos): el shader alinea las baldosas del patio con la casa
     const patios = new Uint8Array(CW * CHh), Q4 = Math.PI / 2, rumbo = (lot) => Math.round(((lot.phi % Q4) + Q4) % Q4 / Q4 * 256) & 255;
     const NS = W.segs.length, segs = new Uint8Array(NS * 48), ENC = { pos: [20, 50], unit: [1, 32767.5], len: [0, 50], w: [0, 1000], int: [0, 1] };   // pos y len: 2 cm, hasta 1290 m
     W.segs.forEach((s, k) => { s._gid = k; const cr = s.cross.slice(0, 8); while (cr.length < 8) cr.push(null);
       const vals = [[s.a[0], "pos"], [s.a[1], "pos"], [s.dir[0], "unit"], [s.dir[1], "unit"], [s.n[0], "unit"], [s.n[1], "unit"], [s.len, "len"], [s.hw, "w"], [Math.max(0, s.sw), "w"], [s.med || 0, "w"],
-        [s.cls, "int"], [s.w, "w"], [TYPE[s.type], "int"], [MAT[s.mat], "int"], [s.cantW, "w"], [0, "int"], ...cr.map(t => [t, "pos"])];
+        [s.cls, "int"], [s.w, "w"], [TYPE[s.type], "int"], [MAT[s.mat], "int"], [0, "w"], [0, "int"], ...cr.map(t => [t, "pos"])];
       vals.forEach(([v, e], m) => { const [off, sc] = ENC[e]; const q = v == null ? 65535 : Math.max(0, Math.min(65534, Math.round((v + off) * sc))); segs[k * 48 + m * 2] = q & 255; segs[k * 48 + m * 2 + 1] = q >> 8; }); });
     for (let j = 0; j < CHh; j++) { if (j % 64 === 0) { progreso("piso " + Math.round(j / CHh * 100) + "%", .86 + j / CHh * .1); await espera(); }
       for (let i = 0; i < CW; i++) {
@@ -408,9 +408,9 @@ const Exportar = (() => {
         cellA[o] = a & 255; cellA[o + 1] = a >> 8; cellA[o + 2] = b & 255; cellA[o + 3] = b >> 8; cellB[o] = c & 255; cellB[o + 1] = c >> 8;
         W.classifyInto(x, y, cl);
         // la vereda: la de ese lado de la cuadra, pareja (world.js: veredaLado), también donde no hay lote
-        if (cl.k === 2) { const sgn = cl.ds >= 0 ? 1 : -1, s = cl.s; let kind = s.veredaLado && s.veredaLado[sgn], dmg = false;
-          if (!kind) { kind = s.w < .3 ? "tierra" : "vain"; dmg = s.w < .45; } else if (kind === "vain_d") { kind = "vain"; dmg = true; }
-          cellB[o + 2] = (VER[kind] || 2) | (dmg ? 16 : 0); }
+        // y su rotura (W.roturaEn): donde faltan las baldosas, tierra; donde está rota, | 16
+        if (cl.k === 2) { const sgn = cl.ds >= 0 ? 1 : -1, s = cl.s, kind = s.veredaLado[sgn], rota = kind === "tierra" ? 0 : W.roturaEn(s, sgn, cl.t, cl.d - s.hw, x, y);
+          cellB[o + 2] = rota === 2 ? VER.tierra : (VER[kind] || 2) | (rota ? 16 : 0); }
         // patio: el piso del lote (World.pisoLote: el del patio en los primeros 13 m, más al fondo pasto o tierra si el barrio tiene)
         const lot = W.lotAt(x, y); if (lot) { cellB[o + 3] = (PAT[W.pisoLote(lot, x, y)] || 5) | (lot.w < .4 ? 16 : 0); patios[j * CW + i] = rumbo(lot); }
         // en la Capital lo que queda entre lotes también es patio de cemento, no pasto (y no a parches: se veía un damero)
