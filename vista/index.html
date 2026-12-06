@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista en WeedJS · Editor de Barrios</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #eee; font: 13px system-ui, sans-serif; }
+  #panel { position: fixed; left: 10px; top: 10px; z-index: 10; max-width: 380px; padding: 8px 10px; border-radius: 6px; background: rgba(0, 0, 0, .65); line-height: 1.5; }
+  #panel.oculto { display: none; }
+  #panel input { width: 190px; vertical-align: middle; }
+  .teclas { opacity: .75; }
+  #err { color: #ff9a8a; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<!-- La vista de WeedJS del editor: el barrio de vista/paquete (lo deja ahí «Ver en WeedJS» del editor, o
+     node herramientas/reexportar.js <barrio> --sal vista/paquete) con el bundle de vista/weed (node herramientas/traer_weed.js).
+     Servida con herramientas/servir.js (WeedJS necesita sus encabezados). -->
+<div id="panel">
+  <b>Vista en WeedJS</b> <span id="lugar"></span><br>
+  <label>Hora <input id="hora" type="range" min="0" max="23.99" step="0.05"> <span id="horaTxt"></span></label><br>
+  <span class="teclas">Arrastrar, rueda o WASD: mover · Z / X: la hora · J: mediodía, tarde, noche, amanecer · H: este cartel</span><br>
+  <span id="estado">cargando WeedJS…</span>
+  <div id="err"></div>
+</div>
+<!-- el catálogo de objetos del editor (qué dibujo es cada objeto, dónde tiene sus lamparitas): la escena lo lee en la página -->
+<script src="../editor/recursos/objetos.js"></script>
+<script>window.OBJETOS_EDITOR = OBJETOS;</script>
+<script type="module">
+  const error = (texto) => { document.getElementById('err').textContent = texto; document.getElementById('estado').textContent = ''; };
+  const debug = new URLSearchParams(location.search).get('debug') === '1';
+  let WEED;
+  try {
+    WEED = (await import(debug ? './weed/weed.bundle.esm.min.js' : './weed/weed.prod.bundle.esm.min.js')).default;
+  } catch (e) {
+    error('No están los bundles de WeedJS en vista/weed: corré node herramientas/traer_weed.js\n(' + e.message + ')');
+    throw e;
+  }
+  // ?esperar=<ms>: la abrió «Ver en WeedJS» del editor, que todavía exporta: espera un paquete exportado después de ese momento
+  // (la fecha de su meta.js), hasta 15 minutos
+  const esperar = +new URLSearchParams(location.search).get('esperar') || 0;
+  if (esperar) {
+    const fechaDe = (texto) => Date.parse((/"fecha":"([^"]*)"/.exec(texto) || [])[1] || '') || 0;
+    const estado = document.getElementById('estado');
+    for (let vuelta = 0; ; vuelta++) {
+      const texto = await fetch('./paquete/meta.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '');
+      if (fechaDe(texto) >= esperar - 1000) break;
+      if (vuelta > 450) { error('El editor no mandó el barrio (¿se pudo exportar? mirá el editor). Recargá la página para ver el último.'); throw new Error('sin paquete nuevo'); }
+      estado.textContent = `esperando el barrio del editor… ${Math.round((Date.now() - esperar) / 1000)} s`;
+      await new Promise((listo) => setTimeout(listo, 2000));
+    }
+    history.replaceState(null, '', location.pathname);
+  }
+  const existe = (ruta) => fetch(ruta, { method: 'HEAD' }).then((r) => r.ok, () => false);
+  const [hay, piso] = await Promise.all([existe('./paquete/meta.js'), existe('./weed/floor.frag')]);
+  if (!hay) {
+    error('No hay barrio en vista/paquete: tocá «Ver en WeedJS» en el editor, o corré\nnode herramientas/reexportar.js <barrio> --sal vista/paquete');
+  } else if (!piso) {
+    error('No está el shader del piso en vista/weed: corré node herramientas/traer_weed.js (lo trae del demo de WeedJS)');
+  } else {
+    try {
+      const juego = new WEED.GameEngine({ autoResize: true, debug });
+      window.juego = juego;
+      await juego.loadScene(new URL('./vistaScene.js', import.meta.url).href, { export: 'VistaScene' });
+    } catch (e) {
+      console.error(e);
+      error('WeedJS no pudo abrir el barrio: ' + e.message);
+    }
+  }
+</script>
+</body>
+</html>

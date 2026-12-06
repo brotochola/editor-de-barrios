@@ -19,7 +19,7 @@ const Gfx = (() => {
     const names = Object.keys(frames), n = names.length;
     FU0 = new Float32Array(n); FV0 = new Float32Array(n); FU1 = new Float32Array(n); FV1 = new Float32Array(n);
     FW = new Float32Array(n); FH = new Float32Array(n); FOX = new Float32Array(n); FOY = new Float32Array(n);
-    names.forEach((nm, i) => { const f = frames[nm]; FN.set(nm, i); FU0[i] = f.x / AW; FV0[i] = f.y / AH; FU1[i] = (f.x + f.w) / AW; FV1[i] = (f.y + f.h) / AH; FW[i] = f.w; FH[i] = f.h; FOX[i] = f.ox; FOY[i] = f.oy; });
+    names.forEach((nm, i) => { const f = frames[nm]; FN.set(nm, i); FU0[i] = f.x / AW; FV0[i] = f.y / AH; FU1[i] = (f.x + (f.tw ?? f.w)) / AW; FV1[i] = (f.y + (f.th ?? f.h)) / AH; FW[i] = f.w; FH[i] = f.h; FOX[i] = f.ox; FOY[i] = f.oy; });
   }
   const fid = (name) => { const i = FN.get(name); return i === undefined ? -1 : i; };
 
@@ -30,7 +30,8 @@ const Gfx = (() => {
     R.outputColorSpace = THREE.LinearSRGBColorSpace; R.autoClear = false; R.sortObjects = false; R.info.autoReset = false;
     cvs = R.domElement; parent.appendChild(cvs); gl = R.getContext();
     AW = atlasImg.width; AH = atlasImg.height; initFrames(frames);
-    atlasTex = new THREE.Texture(atlasImg); atlasTex.flipY = false; atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false;
+    atlasTex = new THREE.Texture(atlasImg); atlasTex.flipY = false; atlasTex.magFilter = THREE.NearestFilter;   // de cerca, pixel art; de lejos, filtrado (con alfa premultiplicado: sin halo oscuro)
+    atlasTex.minFilter = THREE.LinearMipmapLinearFilter; atlasTex.generateMipmaps = true; atlasTex.premultiplyAlpha = true;
     atlasTex.colorSpace = THREE.NoColorSpace; atlasTex.needsUpdate = true;
     const dt = new THREE.DepthTexture(4, 4); dt.type = THREE.UnsignedIntType;
     rtH = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, stencilBuffer: false, depthTexture: dt });
@@ -165,7 +166,7 @@ const Gfx = (() => {
     sprGeo.setAttribute("iP", attP); sprGeo.setAttribute("iUV", attUV); sprGeo.setAttribute("iS", attS); sprGeo.instanceCount = 0;
     sprMat = new THREE.ShaderMaterial({
       uniforms: { map: { value: atlasTex }, uRight: { value: new THREE.Vector2(1, 0) }, uRes: { value: new THREE.Vector2(1, 1) } },
-      defines: { SF: SF.toFixed(4), CZ: CZ.toFixed(7) }, transparent: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
+      defines: { SF: SF.toFixed(4), CZ: CZ.toFixed(7) }, transparent: true, premultipliedAlpha: true, depthTest: true, depthWrite: true, side: THREE.DoubleSide,
       vertexShader: `uniform vec2 uRight; uniform vec2 uRes; attribute vec3 iP; attribute vec4 iUV; attribute vec4 iS; varying vec2 vUv;
         void main() {
           float pr = (position.x * iS.x - iS.z) * iP.z, pu = iS.w - position.y * iS.y;
@@ -237,12 +238,12 @@ const Gfx = (() => {
     decGeo.setAttribute("iP", dattP); decGeo.setAttribute("iUV", dattUV); decGeo.setAttribute("iS", dattS); decGeo.instanceCount = 0;
     decMat = new THREE.ShaderMaterial({
       uniforms: { map: { value: atlasTex }, uOp: { value: .4 } }, defines: { SF: SF.toFixed(4), SYN: SYN.toFixed(4) },
-      transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+      transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `attribute vec4 iP; attribute vec4 iUV; attribute vec4 iS; varying vec2 vUv;
         void main() { float u = (position.x * iS.x - iS.z) / SF, v = (iS.w - position.y * iS.y) / (SF * SYN);
           vec2 w = iP.xy + vec2(iP.z * u - iP.w * v, iP.w * u + iP.z * v);
           gl_Position = projectionMatrix * vec4(w, 0.02, 1.0); vUv = vec2(mix(iUV.x, iUV.z, position.x), mix(iUV.y, iUV.w, position.y)); }`,
-      fragmentShader: `uniform sampler2D map; uniform float uOp; varying vec2 vUv; void main() { vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb, c.a * uOp); }` });
+      fragmentShader: `uniform sampler2D map; uniform float uOp; varying vec2 vUv; void main() { vec4 c = texture2D(map, vUv); gl_FragColor = c * uOp; }` });
     const m = new THREE.Mesh(decGeo, decMat); m.frustumCulled = false; SC.decal.add(m);
   }
   const DC = {

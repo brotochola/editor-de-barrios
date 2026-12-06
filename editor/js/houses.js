@@ -27,11 +27,15 @@ const Houses = (() => {
   const CO = ["mercado", "restaurante", "ropa", "peluqueria", "panaderia", "iglesia", "karaoke", "almacen"];
 
   // ---------- piezas pintadas
-  function glass(t, x0, y0, x1, y1, curtains = true) {
+  // el vidrio de una ventana (o de una vidriera), con cortinas a los costados si toca. prender: queda marcado en la textura (Tex.vidrio)
+  // para la ventana prendida de noche (caras.js); el de una puerta no
+  function glass(t, x0, y0, x1, y1, curtains = true, prender = true) {
     for (let y = y0; y < y1; y++) { const f = (y - y0) / Math.max(1, y1 - y0); t.rect(x0, y, x1, y + 1, mix([108, 134, 158], [32, 42, 58], f)); }
     for (let k = 0; k < x1 - x0; k++) if (k % 11 < 3) for (let j = 0; j < 3; j++) { const yy = y0 + ((k * .8) | 0) + j; if (yy < y1) t.tint(x0 + k, yy, x0 + k + 1, yy + 1, [206, 226, 240], .5); }
-    if (curtains && t.r() < .65) { const cc = t.r.pick([[236, 230, 214], [222, 200, 160], [204, 220, 232], [230, 196, 196], [200, 220, 190]]), cw = Math.max(2, ((x1 - x0) / 4) | 0);
+    let cw = 0;
+    if (curtains && t.r() < .65) { const cc = t.r.pick([[236, 230, 214], [222, 200, 160], [204, 220, 232], [230, 196, 196], [200, 220, 190]]); cw = Math.max(2, ((x1 - x0) / 4) | 0);
       t.rect(x0, y0, x0 + cw, y1, mul(cc, .92)); t.rect(x1 - cw, y0, x1, y1, mul(cc, .92)); for (let x = x0; x < x0 + cw; x += 2) t.shade(x, y0, x + 1, y1, .88); }
+    if (prender) t.vidrio(x0, y0, x1, y1, cw);
   }
   // pieza de Gemini para cada estilo (si está cargada); si no, el dibujo procedural de siempre
   const pieza = (style, w, h) => style === "lama" ? null : style === "persiana" && h > px(1.8) && R3.DECALS.fd_persiana_madera ? "fd_persiana_madera" : style === "arco" ? "fd_ventana_arco" : style === "persiana" ? "fd_ventana_persiana" : style === "reja" ? "fd_ventana_reja" : style === "cerrado" ? null
@@ -81,7 +85,7 @@ const Houses = (() => {
       for (const [a0, b0, a1, b1] of [[3, 3, w - 3, (h >> 1) - 2], [3, (h >> 1) + 1, w - 3, h - 3]]) { t.rect(x + a0, y + b0, x + a1, y + b1, mul(c, .86)); t.rect(x + a0, y + b0, x + a1, y + b0 + 1, mul(c, .58)); t.rect(x + a0, y + b0, x + a0 + 1, y + b1, mul(c, .6)); t.rect(x + a0, y + b1 - 1, x + a1, y + b1, mul(c, 1.25)); }
       for (let yy = y; yy < y + h; yy += 2) t.shade(x, yy, x + w, yy + 1, .97); }
     else { const c = c0 || t.r.pick([[38, 40, 46], [34, 84, 58], [120, 36, 32], [58, 78, 110], [196, 192, 182], [30, 60, 40]]); t.rect(x, y, x + w, y + h, c);
-      glass(t, x + 3, y + 3, x + w - 3, y + (h >> 1) - 1, false); for (let xx = x + 4; xx < x + w - 3; xx += 3) t.rect(xx, y + 3, xx + 1, y + (h >> 1) - 1, [22, 22, 24]); t.rect(x + 2, y + (h >> 1) + 1, x + w - 2, y + h - 2, mul(c, .86)); }
+      glass(t, x + 3, y + 3, x + w - 3, y + (h >> 1) - 1, false, false); for (let xx = x + 4; xx < x + w - 3; xx += 3) t.rect(xx, y + 3, xx + 1, y + (h >> 1) - 1, [22, 22, 24]); t.rect(x + 2, y + (h >> 1) + 1, x + w - 2, y + h - 2, mul(c, .86)); }
     t.shade(x, y, x + w, y + 2, .6); t.shade(x, y, x + 2, y + h, .7);
     t.p(x + w - 4, y + (h >> 1) + 2, [236, 206, 100]); t.p(x + w - 3, y + (h >> 1) + 2, [176, 146, 60]);
     const nx = x + w + 3; if (nx + 8 < t.w) { t.rect(nx, y + 6, nx + 8, y + 11, [40, 40, 46]); t.rect(nx + 1, y + 7, nx + 7, y + 10, [232, 232, 226]); for (const k of [2, 4, 6]) t.p(nx + k, y + 8, [40, 40, 46]); }
@@ -220,7 +224,8 @@ const Houses = (() => {
   // un accesorio solo, en el origen, para dibujarlo como sprite (caras.js)
   function accesorio(a, phi) { const sc = new Scene(); sc.setXform(phi); const k = KIT; KIT = false;
     try { if (a.tipo === "tanque") tank(sc, 0, 0, 0, a.seed, a.kind, true); else if (a.tipo === "aire") ac(sc, 0, 0, 0, a.seed, a.wall, a.back);
-      else if (a.tipo === "antena") antenna(sc, 0, 0, 0); else if (a.tipo === "maceta") plant(sc, 0, 0, 0, a.seed, a.big); } finally { KIT = k; }
+      else if (a.tipo === "antena") antenna(sc, 0, 0, 0); else if (a.tipo === "maceta") plant(sc, 0, 0, 0, a.seed, a.big);
+      else if (a.tipo === "mueble") mueble(sc, a.kind, 0, 0, 0, a.seed, 0); } finally { KIT = k; }
     return sc; }
   // en modo kit, en una pared de material compartido, la pintada va en una capa aparte (t.pintadas: su recuadro y sus pixeles con
   // alfa) y caras.js la pone como pieza propia: la misma pintada, en muchas paredes, va una sola vez al atlas
@@ -275,11 +280,93 @@ const Houses = (() => {
     if (r() < .4) t.p(t.w >> 1, 2, [226, 60, 80]);
     sc.quad([x + .175 - w / 2, y + .15, z + .3 + h], [w, 0, 0], [0, 0, -h], t, { both: true });
   }
+  // ---- lo que hay en las terrazas porteñas. Cada mueble, centrado en (x, y), con su frente hacia −y girado rot cuartos de vuelta. v: cuál de
+  // sus colores. En modo kit, un accesorio (un sprite por mueble, color y octavo de vuelta: caras.js)
+  const PLAST = [[238, 238, 234], [52, 96, 66], [238, 238, 234]], LONA = [[[206, 62, 52], [240, 236, 224]], [[44, 92, 160], [240, 236, 224]], [[222, 170, 62], [240, 236, 224]], [[62, 120, 78], [240, 236, 224]]];
+  const gris = (c) => ({ front: c, back: mul(c, .9), left: mul(c, .85), right: mul(c, .75), top: add(c, 14) });
+  function mueble(sc, kind, x, y, z, v = 0, rot = 0) {
+    if (KIT) return acc(sc, { tipo: "mueble", kind, x, y, z, seed: v, rot });
+    // se arma derecho, en su propia escena, y pasa a la de la casa girado y en su lugar
+    const m = new Scene(), phi = Math.atan2(sc.s, sc.c) + rot * Math.PI / 2, o = sc.P([x, y, 0]); m.setXform(phi, o[0], o[1]);
+    const caja = (x0, y0, z0, x1, y1, z1, c, cast = false) => m.box(x0, y0, z + z0, x1, y1, z + z1, { ...(Array.isArray(c) ? gris(c) : c), cast });
+    if (kind === "parrilla") { const w = 1.3, h = 1.65, t = new Tex(w, h, 90 + v), lad = v % 2 === 0; if (lad) t.brick(); else { t.stucco([226, 220, 206], .8); }
+      // la leña abajo, la boca con la parrilla y las brasas, la campana
+      const X = (a) => px(a), Z = (a) => px(h - a); t.rect(X(.2), Z(.6), X(w - .2), Z(.08), [44, 34, 30]); for (let k = 0; k < 5; k++) t.rect(X(.26 + k * .16), Z(.28), X(.36 + k * .16), Z(.1), [122, 84, 54]);
+      t.rect(0, Z(.78), t.w, Z(.7), [150, 146, 138]); t.rect(X(.14), Z(1.3), X(w - .14), Z(.78), [30, 26, 24]); t.rect(X(.2), Z(.92), X(w - .2), Z(.88), [196, 92, 40]); for (let a = .2; a < w - .22; a += .1) t.rect(X(a), Z(1.0), X(a) + 1, Z(.94), [120, 120, 124]);
+      const lado = new Tex(.65, h, 91 + v); if (lad) lado.brick(); else lado.stucco([206, 200, 186], .8);
+      m.box(-w / 2, -.32, z, w / 2, .33, z + h, { front: t, back: lado, left: lado, right: lado, top: [160, 152, 142] });
+      const ch = new Tex(.45, .8, 92 + v); if (lad) ch.brick(); else ch.stucco([216, 210, 196], .8);
+      m.box(-.22, -.12, z + h, .23, .3, z + h + .8, { front: ch, back: ch, left: ch, right: ch, top: [60, 54, 50] }); }
+    else if (kind === "mesa") { const c = v === 2 ? [150, 104, 66] : PLAST[v]; caja(-.45, -.45, .69, .45, .45, .75, c, true); caja(-.07, -.07, 0, .07, .07, .69, mul(c, .7)); caja(-.28, -.04, 0, .28, .04, .05, mul(c, .7)); caja(-.04, -.28, 0, .04, .28, .05, mul(c, .7)); }
+    else if (kind === "silla") { const c = v === 2 ? [150, 104, 66] : PLAST[v]; caja(-.22, -.22, .4, .22, .22, .45, c); caja(-.22, .17, .45, .22, .22, .86, c);
+      for (const [a, b] of [[-.22, -.22], [.17, -.22], [-.22, .17], [.17, .17]]) caja(a, b, 0, a + .05, b + .05, .4, mul(c, .8)); }
+    else if (kind === "reposera") { const [a, b] = LONA[v % 4], t = new Tex(.6, 1.2, 93); for (let xx = 0; xx < t.w; xx++) t.rect(xx, 0, xx + 1, t.h, ((xx / Math.max(1, px(.1))) | 0) % 2 ? b : a);
+      m.box(-.3, -.75, z + .24, .3, .35, z + .3, { ...gris([232, 230, 224]), top: t, cast: true }); m.quad([-.3, .78, z + .78], [.6, 0, 0], [0, -.45, -.5], t, { both: true });
+      for (const [p, q] of [[-.3, -.7], [.25, -.7], [-.3, .3], [.25, .3]]) caja(p, q, 0, p + .05, q + .05, .24, [214, 212, 206]); }
+    else if (kind === "sombrilla") { const [a, b] = LONA[v % 4], q = 1.05, A = [0, 0, z + 2.45], C = [[-q, -q], [q, -q], [q, q], [-q, q]]; caja(-.03, -.03, 0, .03, .03, 2.4, [214, 212, 206]); caja(-.22, -.22, 0, .22, .22, .1, [120, 120, 124]);
+      for (let k = 0; k < 4; k++) { const [p, s] = [C[k], C[(k + 1) % 4]]; m.quad(A, [p[0], p[1], -.5], [s[0], s[1], -.5], k % 2 ? b : a, { tri: true, both: true }); }
+      m.casters.push({ c: m.P([0, 0, z + 2.1]), ax: [m.V([1, 0, 0]), m.V([0, 1, 0]), [0, 0, 1]], h: [q * .8, q * .8, .1], fid: -3 }); }
+    else if (kind === "pelopincho") { const w = 2.2, d = 1.5, h = .6, t = (L) => { const u = new Tex(L, h, 94); u.rect(0, 0, u.w, u.h, [60, 126, 190]); u.rect(0, 0, u.w, px(.12), [236, 236, 232]); for (let xx = 0; xx < u.w; xx += Math.max(2, px(.5))) u.rect(xx, 0, xx + 1, u.h, [226, 226, 222]); return u; };
+      const ag = new Tex(w, d, 95); for (let yy = 0; yy < ag.h; yy++) for (let xx = 0; xx < ag.w; xx++) { const e = Math.min(xx, yy, ag.w - 1 - xx, ag.h - 1 - yy); ag.p(xx, yy, e < 1 ? [236, 236, 232] : mul([104, 196, 222], .94 + .12 * Math.sin(xx * .5 + yy * .9))); }
+      m.box(-w / 2, -d / 2, z, w / 2, d / 2, z + h, { front: t(w), back: t(w), left: t(d), right: t(d), top: ag }); }
+    else if (kind === "maceton") { const c = [[176, 92, 56], [206, 200, 190], [70, 74, 80]][v % 3], alto = [.95, .7, 1.15][v % 3], w = .7, t = new Tex(w, alto, 96 + v, [0, 0, 0], 0), q = t.r;
+      caja(-.22, -.22, 0, .22, .22, .4, { ...gris(c), top: [84, 60, 44] }, true);
+      const V = [[56, 120, 56], [84, 150, 66], [40, 96, 48], [110, 170, 80]]; for (let i = 0; i < t.w * t.h * .9; i++) { const xx = q.int(0, t.w - 1), yy = q.int(0, t.h - 1); if (((xx / t.w - .5) ** 2) / .22 + ((yy / t.h - .55) ** 2) / .24 < 1) t.p(xx, yy, q.pick(V)); }
+      if (v === 1) for (let i = 0; i < 8; i++) { const xx = q.int(1, t.w - 2), yy = q.int(1, (t.h * .6) | 0); if (t.get(xx, yy)[3] > 128) t.p(xx, yy, [224, 70, 96]); }
+      t.rect((t.w >> 1) - 1, t.h - px(.25), (t.w >> 1) + 1, t.h, [92, 66, 46]);
+      m.quad([-w / 2, 0, z + .38 + alto], [w, 0, 0], [0, 0, -alto], t, { both: true }); m.quad([0, -w / 2, z + .38 + alto], [0, w, 0], [0, 0, -alto], t, { both: true }); }
+    else if (kind === "jardinera") { const L = 1.2, t = new Tex(L, .45, 97 + v, [0, 0, 0], 0), q = t.r, F = [[228, 70, 84], [244, 196, 70], [232, 232, 240], [190, 96, 190]][v % 4];
+      caja(-L / 2, -.16, 0, L / 2, .16, .32, { ...gris(v % 2 ? [176, 92, 56] : [196, 190, 180]), top: [84, 60, 44] }, true);
+      for (let i = 0; i < t.w * t.h * 1.4; i++) { const xx = q.int(0, t.w - 1), yy = q.int((t.h * (.15 + .25 * Math.abs(Math.sin(xx * .7)))) | 0, t.h - 1); t.p(xx, yy, q() < .16 ? F : q.pick([[56, 120, 56], [84, 150, 66], [44, 100, 50]])); }
+      m.quad([-L / 2, -.06, z + .74], [L, 0, 0], [0, 0, -.45], t, { both: true }); m.quad([-L / 2, .08, z + .7], [L, 0, 0], [0, 0, -.42], t, { both: true }); }
+    else if (kind === "quincho") { const w = 2.8, d = 2.2; for (const [a, b] of [[-w / 2, -d / 2], [w / 2 - .1, -d / 2], [-w / 2, d / 2 - .1], [w / 2 - .1, d / 2 - .1]]) caja(a, b, 0, a + .1, b + .1, 2.25, [120, 84, 56]);
+      m.box(-w / 2 - .15, -d / 2 - .15, z + 2.25, w / 2 + .15, d / 2 + .15, z + 2.33, { front: [112, 78, 52], back: [112, 78, 52], left: [96, 66, 44], right: [88, 60, 40], top: v % 2 ? chapaTexBase(w + .3, d + .3, 98, false) : (() => { const t = new Tex(w + .3, d + .3, 99); t.stucco([176, 144, 100], .6); for (let yy = 0; yy < t.h; yy += Math.max(2, px(.14))) t.shade(0, yy, t.w, yy + 1, .72); return t; })() }); }
+    else if (kind === "cajon") { const c = [[176, 128, 78], [208, 60, 48], [58, 96, 160]][v % 3]; caja(-.25, -.18, 0, .25, .18, .3, c, true); if (v === 0) caja(-.2, -.16, .3, .28, .16, .58, mul(c, .9), true); }
+    else if (kind === "ladrillos") { const t = new Tex(.8, .5, 100); t.hueco(); m.box(-.4, -.3, z, .4, .3, z + .5, { front: t, back: t, left: t, right: t, top: [196, 112, 76] }); }
+    const d0 = sc._id; for (const f of m.faces) { f.fid += d0; sc.faces.push(f); } for (const c of m.casters) { if (c.fid > 0) c.fid += d0; sc.casters.push(c); } sc._id += m._id;
+  }
+  // la terraza armada: lo que la gente tiene arriba. T: {x0, y0, x1, y1, z} el piso (adentro del parapeto), seed, wealth, tomado: rectángulos
+  // ocupados [x0, y0, x1, y1] (el cuartito, la chimenea), dentro(x, y): para una planta que no es un rectángulo. Sorteo propio (rt)
+  function terraza(sc, T, seed, wealth, tomado = [], dentro = null) {
+    const rt = rng(seed ^ 0x5be0cd19), { x0, y0, x1, y1, z } = T, w = x1 - x0, d = y1 - y0; if (w < 2.2 || d < 2 || rt() > (wealth < .35 ? .6 : .78)) return;
+    const libre = (a, b, c, e) => { if (a < x0 || b < y0 || c > x1 || e > y1) return false; for (const q of tomado) if (a < q[2] && c > q[0] && b < q[3] && e > q[1]) return false;
+      return !dentro || (dentro(a, b) && dentro(c, b) && dentro(a, e) && dentro(c, e)); };
+    // un mueble de ancho mw y hondo md (girado cambian) en cualquier lugar libre, o contra una pared
+    const poner = (kind, mw, md, v, pared, rots = [0, 1, 2, 3]) => { for (let k = 0; k < 14; k++) { const rot = rt.pick(rots), [a, b] = rot & 1 ? [md, mw] : [mw, md]; if (a > w || b > d) continue;
+        let x = x0 + a / 2 + rt() * (w - a), y = y0 + b / 2 + rt() * (d - b);
+        // contra una pared: el frente (−y girado) mira hacia adentro
+        if (pared) { if (rot === 0) y = y1 - b / 2; else if (rot === 2) y = y0 + b / 2; else if (rot === 1) x = x0 + a / 2; else x = x1 - a / 2; }
+        if (!libre(x - a / 2, y - b / 2, x + a / 2, y + b / 2)) continue;
+        tomado.push([x - a / 2 - .12, y - b / 2 - .12, x + a / 2 + .12, y + b / 2 + .12]); mueble(sc, kind, x, y, z, v, rot); return [x, y, rot]; }
+      return null; };
+    const macetas = (n) => { for (let k = 0; k < n; k++) { const q = rt(); if (q < .4) poner("maceton", .55, .55, rt.int(0, 2), true, [0, 1, 3]); else if (q < .65) poner("jardinera", 1.25, .4, rt.int(0, 3), true); else { const p = poner("jardinera", 1.25, .4, rt.int(0, 3), true, [0]); if (!p) poner("maceton", .55, .55, rt.int(0, 2), true); } } };
+    // la mesa con sus sillas mirándola, y a veces la sombrilla
+    const comedor = (v) => { const L = 2.1; if (w < L || d < L) { poner("silla", .5, .5, v, false); return; }
+      for (let k = 0; k < 10; k++) { const x = x0 + L / 2 + rt() * (w - L), y = y0 + L / 2 + rt() * (d - L); if (!libre(x - L / 2, y - L / 2, x + L / 2, y + L / 2)) continue;
+        tomado.push([x - L / 2, y - L / 2, x + L / 2, y + L / 2]); mueble(sc, "mesa", x, y, z, v, 0);
+        // (la silla, con el respaldo hacia afuera: su frente, −y, mira a la mesa)
+        for (const [dx, dy, rot] of [[0, .72, 0], [-.72, 0, 1], [0, -.72, 2], [.72, 0, 3]]) if (rt() < .75) mueble(sc, "silla", x + dx, y + dy, z, v, rot);
+        if (rt() < .4) mueble(sc, "sombrilla", x, y, z, rt.int(0, 3), 0); return; }
+      poner("silla", .5, .5, v, false); };
+    const q = rt(), rico = wealth > .5, v = rt.pick([0, 0, 1, 2]);
+    if (q < .36) { const p = poner("parrilla", 1.4, .8, rt.int(0, 1), true, [0, 0, 1, 3]); if (p && rico && rt() < .3 && w > 4.5 && d > 4) poner("quincho", 3, 2.4, rt.int(0, 1), false, [0]); comedor(v); macetas(rt.int(0, 3)); }          // parrilla y mesa
+    else if (q < .56) { if (rt() < .45 && w > 3 && d > 3) { const a = Math.min(w - .4, rt.uni(2.4, 4)), b = Math.min(d - .4, rt.uni(2, 3)), gx = x0 + rt() * (w - a), gy = y0 + rt() * (d - b);   // jardín: macetas, césped sintético
+        if (!dentro && libre(gx, gy, gx + a, gy + b)) sc.quad([gx, gy + b, z + .03], [a, 0, 0], [0, -b, 0], roofTex(a, b, "cesped", seed + 140)); }
+      macetas(rt.int(3, 6)); const n = rt.int(1, 2); for (let k = 0; k < n; k++) poner("silla", .5, .5, v, false); }
+    else if (q < .72) { if (rt() < .5 && w > 3.2 && d > 3) poner("pelopincho", 2.3, 1.6, 0, false, [0, 1]); const c = rt.int(0, 3), n = rt.int(1, 2); for (let k = 0; k < n; k++) poner("reposera", .7, 1.6, c, false, [0, 1, 3]); if (rt() < .6) poner("sombrilla", 1.2, 1.2, c, false, [0]); macetas(rt.int(0, 2)); }   // a tomar sol
+    else if (q < .86) { const n = rt.int(1, 3); for (let k = 0; k < n; k++) poner(rt.pick(wealth < .5 ? ["cajon", "ladrillos", "cajon"] : ["cajon"]), .7, .6, rt.int(0, 2), true); poner("silla", .5, .5, v, false); if (rt() < .6) macetas(1); }                                  // guarda cosas
+    else { macetas(rt.int(1, 3)); poner("silla", .5, .5, v, false); if (rt() < .5) poner("silla", .5, .5, v, false); }
+  }
   function bush(sc, x0, x1, y, z, h, seed) {
     const r = rng(seed), t = new Tex(x1 - x0, h, seed, [0, 0, 0], 0), prof = R3.vnoise(t.w, 1, 4, r);
     for (let xx = 0; xx < t.w; xx++) { const top = ((1 - (.7 + .3 * prof[xx])) * t.h) | 0; for (let yy = top; yy < t.h; yy++) t.p(xx, yy, mul(r.pick([[64, 120, 52], [52, 104, 46], [80, 140, 60], [96, 156, 70]]), .75 + .5 * (1 - (yy - top) / Math.max(1, t.h - top)) + (r() - .5) * .3)); }
     sc.box(x0, y, z, x1, y + .5, z + h, { front: t, back: t, cast: true });
   }
+  // los techos planos: membranas y pinturas de color. Los de las fotos aéreas de Parque Chas (GCBA 2021 y Esri): de 25 a 30 % rojos (pintura,
+  // membrana o baldosa colorada), de 20 a 25 % blancos, gris claro lo demás y 8 % verdes. En lo pobre, más cemento pelado
+  const TECHO = { membrana_roja: [176, 72, 56], roja_viva: [198, 84, 62], roja_oscura: [142, 66, 52], blanca: [230, 230, 226], verde: [98, 126, 104] };
+  const TECHOS = ["membrana_roja", "roja_viva", "roja_oscura", "ceramico", "blanca", "blanca", "blanca", "membrana", "membrana", "membrana", "losa", "verde", "piedra"];
+  const TECHOS_POBRE = ["losa", "losa", "losa", "losa", "membrana", "membrana", "membrana", "membrana_roja", "roja_viva", "roja_oscura", "blanca", "ceramico"];
   function roofTex(W, D, kind, seed) {
     if (KIT) { const m = baldosa("techo:" + kind, 6, 6, (tw, th) => roofTexBase(tw, th, kind, 5003 + kind.length * 101)); return deBaldosa(W, D, m, seed); }
     return roofTexBase(W, D, kind, seed, true);
@@ -289,7 +376,8 @@ const Houses = (() => {
     if (kind === "piedra") { t.stucco([214, 194, 158], .6); for (let yy = 0; yy < t.h; yy += 4) { t.shade(0, yy, t.w, yy + 1, .88); for (let xx = r.int(0, 9); xx < t.w; xx += r.int(7, 12)) t.shade(xx, yy, xx + 1, yy + 4, .86); } }
     else if (kind === "ceramico") { t.stucco(r.pick([[196, 116, 86], [206, 168, 126], [180, 96, 70]]), .4); for (let yy = 0; yy < t.h; yy += 5) t.shade(0, yy, t.w, yy + 1, .8); for (let yy = 0; yy < t.h; yy += 5) for (let xx = ((yy / 5) % 2) * 5; xx < t.w; xx += 10) t.shade(xx, yy, xx + 1, yy + 5, .82); }
     else if (kind === "membrana") { t.stucco([204, 206, 208], .9); for (let xx = 6; xx < t.w; xx += 17) { t.shade(xx, 0, xx + 1, t.h, .86); t.shade(xx + 1, 0, xx + 2, t.h, 1.06); } }
-    else if (kind === "membrana_roja") { t.stucco([176, 72, 56], .9); for (let xx = 6; xx < t.w; xx += 17) { t.shade(xx, 0, xx + 1, t.h, .8); t.shade(xx + 1, 0, xx + 2, t.h, 1.08); } }
+    else if (TECHO[kind]) { t.stucco(TECHO[kind], kind === "blanca" ? .6 : .9); for (let xx = 6; xx < t.w; xx += 17) { t.shade(xx, 0, xx + 1, t.h, kind === "blanca" ? .9 : .8); t.shade(xx + 1, 0, xx + 2, t.h, 1.08); } }
+    else if (kind === "cesped") { t.stucco([74, 128, 62], .5); for (let k = 0; k < t.w * t.h / 3; k++) t.p(r.int(0, t.w - 1), r.int(0, t.h - 1), r.pick([[60, 112, 52], [92, 148, 74], [66, 120, 56]])); }
     else t.concrete([172, 170, 164], 1.3);
     if (mancha && r() < .5) { const cx = r.int(5, Math.max(6, t.w - 6)), cy = r.int(3, Math.max(4, t.h - 4)); for (let yy = 0; yy < t.h; yy++) for (let xx = 0; xx < t.w; xx++) if (((xx - cx) / 9) ** 2 + ((yy - cy) / 5) ** 2 < 1) t.shade(xx, yy, xx + 1, yy + 1, .88); }
     return t;
@@ -330,7 +418,7 @@ const Houses = (() => {
     const storeys = d ? d.pisos || 1 : Math.min(PISOS(), { casa: 1, chalet: 1, negocio: 1, galpon: 1, casa2: 2, negocio_casa: 2, obra: r.pick([1, 2]), ph: 3, villa: spec.al ? r.pick([1, 2, 2, 2]) : r.pick([1, 1, 1, 2, 2, 3]) }[kind]);
     const D = spec.D || { casa: r.pick([4.2, 5]), chalet: 4.6, negocio: 4.2, galpon: 6, casa2: 4.6, negocio_casa: 4.6, obra: 4.2, ph: 5.2, villa: 3.6 }[kind];
     const y0 = kind === "chalet" ? 2.6 : 0, zr = GF + (storeys - 1) * UF;
-    let roofKind = { chalet: "tejas", galpon: "chapa", villa: "chapa" }[kind] || r.pick(["piedra", "piedra", "membrana", "ceramico", "losa", "membrana_roja"]);
+    let roofKind = { chalet: "tejas", galpon: "chapa", villa: "chapa" }[kind] || r.pick(spec.wealth < .35 ? TECHOS_POBRE : TECHOS);
     if (kind === "casa" && r() < (spec.wealth < .35 ? .45 : .15)) roofKind = "chapa";
     if (kind === "obra") roofKind = "losa";
     if (spec.tj) roofKind = "tejas";   // un barrio real que las pide (Parque Chas: casas de los años 30 y 40 con techo de tejas)
@@ -596,22 +684,23 @@ const Houses = (() => {
       if (lw > 2.6) windowDecal(lt, px(lw - 1.1), px(.5), px(.7), px(.6), "none", wall);
       const st = wallTex(ld, lh, mix(wall, [200, 196, 188], .5), "stucco", spec.seed + 121, wear * 1.4);
       sc.box(lx, ly, zr, lx + lw, ly + ld, zr + lh, { front: lt, back: st, left: st, right: st, top: roofTex(lw, ld, "losa", spec.seed + 122) });
-      lav = { x: lx + lw / 2, y: ly + ld / 2, z: zr + lh };
+      lav = { x: lx + lw / 2, y: ly + ld / 2, z: zr + lh, lw, ld };
     }
-    // terraza: algo de vida (sillas de plástico, macetas, una parrilla), sólo en techos planos
-    if (flat && kind !== "obra" && r() < .45) { const n = r.int(1, 3);
-      for (let k = 0; k < n; k++) { const qx = r.uniform(.6, W - 1), qy = y0 + r.uniform(.6, D * .55);
-        if (r() < .5) plant(sc, qx, qy, zr, spec.seed + 130 + k, r() < .4);
-        else sc.box(qx, qy, zr, qx + .45, qy + .45, zr + .45, { front: [236, 236, 230], back: [236, 236, 230], left: [206, 206, 200], right: [206, 206, 200], top: [244, 244, 240] }); } }
+    // (los sorteos de la terraza de antes quedan, así el resto de la casa no cambia; la de ahora va al final, con lo que haya arriba)
+    if (flat && kind !== "obra" && r() < .45) { const n = r.int(1, 3); for (let k = 0; k < n; k++) { r.uniform(.6, W - 1); r.uniform(.6, D * .55); if (r() < .5) r(); } }
     // ---- techo: tanque, antena, chimenea
+    // (arriba: lo que ocupa lugar en la terraza, para lo que pone terraza())
+    const arriba = lav ? [[lav.x - lav.lw / 2 - .15, lav.y - lav.ld / 2 - .8, lav.x + lav.lw / 2 + .15, lav.y + lav.ld / 2]] : [];
     const roofZ = flat ? zr : zr + .5;
     if (roofKind === "tejas") tank(sc, r.uniform(.8, W - .8), y0 + D * .6, zr + 1.2, spec.seed + 90);
     else if (lav) tank(sc, lav.x, lav.y, lav.z, spec.seed + 90, r() < .85 ? "negro" : "gris");
-    else tank(sc, r.uniform(.9, Math.max(1, W - .9)), y0 + D * r.uniform(.45, .7), roofZ + (flat ? .2 : .6), spec.seed + 90, r() < .85 ? "negro" : "gris");
+    else { const tx = r.uniform(.9, Math.max(1, W - .9)), ty = y0 + D * r.uniform(.45, .7); tank(sc, tx, ty, roofZ + (flat ? .2 : .6), spec.seed + 90, r() < .85 ? "negro" : "gris"); arriba.push([tx - .8, ty - .8, tx + .8, ty + .8]); }
     if (r() < .5 && roofKind !== "tejas") antenna(sc, r.uniform(.4, W - .4), y0 + D * .3, roofZ);
-    if (r() < .5) { const cx = r.uniform(.3, W - .5); sc.box(cx, y0 + D * .75, roofZ, cx + .25, y0 + D * .75 + .25, roofZ + 1, { front: [160, 160, 164], back: [160, 160, 164], left: [124, 124, 128], right: [124, 124, 128], top: [120, 120, 124] }); }
-    if (r() < .3 && flat) ac(sc, r.uniform(.3, Math.max(.4, W - 1.1)), y0 + D * .35, zr, spec.seed + 91, false);
+    if (r() < .5) { const cx = r.uniform(.3, W - .5); arriba.push([cx - .2, y0 + D * .75 - .2, cx + .45, y0 + D * .75 + .45]); sc.box(cx, y0 + D * .75, roofZ, cx + .25, y0 + D * .75 + .25, roofZ + 1, { front: [160, 160, 164], back: [160, 160, 164], left: [124, 124, 128], right: [124, 124, 128], top: [120, 120, 124] }); }
+    if (r() < .3 && flat) { const ax = r.uniform(.3, Math.max(.4, W - 1.1)); ac(sc, ax, y0 + D * .35, zr, spec.seed + 91, false); arriba.push([ax - .2, y0 + D * .35 - .3, ax + 1, y0 + D * .35 + .5]); }
     if (flat) r();   // acá iba la ropa de la terraza (ya no hay): el sorteo queda
+    // (con el tipo y el fondo en la semilla: la de la casa no los mira, y dos casas distintas del mismo ancho tenían la misma terraza)
+    if (flat && kind !== "obra" && kind !== "galpon") terraza(sc, { x0: .3, y0: py0 + .3, x1: W - .3, y1: y0 + D - .3, z: zr }, spec.seed ^ Math.imul(kind.length * 131 + kind.charCodeAt(0) * 17 + Math.round(D * 10), 0x9e3779b1), shop && kind === "negocio" ? Math.min(.3, spec.wealth) : spec.wealth, arriba);
     return { sc, storeys, depth: y0 + D, shop: shop && shop[0], height: zr, puertas: cierraPuertas(), frenteY: y0 };
   }
 
@@ -673,7 +762,7 @@ const Houses = (() => {
     const bt = new Tex(W, Htot, spec.seed + 1); bt.stucco(mix(wall, [196, 192, 186], .4), wear * 1.4); bt.runoff(1, 1.3);
     for (let k = 1; k < n; k++) { const zb = GF2 + (k - 1) * UF2; for (let xm = .6; xm + 1 < W; xm += 2.6) windowDecal(bt, X(xm), zt(zb + 2), X(1), px(1.1), r.pick(["persiana", "cerrado", "none"]), wall); }
     const ftc = (a, b) => ft.crop(zt(b), zt(a)), btc = (a, b) => bt.crop(zt(b), zt(a)), stc = (a, b) => stx.crop(zt(b), zt(a));
-    sc.box(0, 0, 0, W, D, zr, { front: ftc(0, zr), back: btc(0, zr), left: stc(0, zr), right: stc(0, zr), top: roofTex(W, D, r.pick(["membrana", "piedra", "losa"]), spec.seed + 5) });
+    sc.box(0, 0, 0, W, D, zr, { front: ftc(0, zr), back: btc(0, zr), left: stc(0, zr), right: stc(0, zr), top: roofTex(W, D, r.pick(TECHOS), spec.seed + 5) });
     // parapeto
     const cap = [230, 226, 216], inner = mix(wall, [204, 200, 192], .5), PH = 1.1;
     sc.box(0, 0, zr, W, .2, zr + PH, { front: ftc(zr, Htot), back: inner, top: cap, left: [150, 146, 140], right: [150, 146, 140] });
@@ -690,6 +779,7 @@ const Houses = (() => {
     sc.box(mx, my, zr, mx + mw, my + 2.4, zr + 2.4, { front: mt, back: mt, left: mt, right: mt, top: roofTex(mw, 2.4, "losa", spec.seed + 61) });
     tank(sc, mx + mw * .3, my + 1.2, zr + 2.4, spec.seed + 62, "negro"); if (mw > 2) tank(sc, mx + mw * .75, my + 1.2, zr + 2.4, spec.seed + 63, "negro");
     if (r() < .7) antenna(sc, r.uniform(.4, W - .4), D * .8, zr); if (r() < .5) ac(sc, r.uniform(.3, W - 1.1), D * .2, zr, spec.seed + 64, false);
+    terraza(sc, { x0: .3, y0: .3, x1: W - .3, y1: D - .3, z: zr }, spec.seed, spec.wealth, [[mx - .2, my - .9, mx + mw + .2, my + 2.6]]);
     if (shop) { const [name, scol] = shop, sw = Math.min(lw, 6), st = new Tex(sw, .55, spec.seed + 40); st.stucco(scol, .2);
       text(st, name, Math.max(1, (st.w - textW(name)) >> 1), 3, [252, 250, 244], true, mul(scol, .45));
       sc.box(lado[0], -.16, 2.6, lado[0] + sw, 0, 3.15, { front: st, top: add(scol, 20), right: mul(scol, .6), left: mul(scol, .7) }); }
@@ -799,7 +889,7 @@ const Houses = (() => {
     const ftc = (z0, z1) => ft.crop(zt(z1), zt(z0)), stc = (z0, z1) => st.crop(zt(z1), zt(z0)), otc = (z0, z1) => ot.crop(zt(z1), zt(z0));
     const btc = (z0, z1) => bt.crop(zt(z1), zt(z0)), sxc = (z0, z1) => stx.crop(zt(z1), zt(z0));
     // ---- volumen: dos cajas (la del frente y la del costado), la cara de la ochava y el triángulo del techo entre las dos
-    const roof = roofTex(W, D, r.pick(["membrana", "ceramico", "losa", "membrana_roja"]), spec.seed + 5), inner = mix(wall, [204, 200, 192], .5), cap = [228, 224, 214];
+    const roof = roofTex(W, D, r.pick(TECHOS), spec.seed + 5), inner = mix(wall, [204, 200, 192], .5), cap = [228, 224, 214];
     sc.box(c, 0, 0, W, D, zr, { front: ftc(0, zr), back: btc(0, zr), right: sxc(0, zr), top: roof });
     sc.box(0, c, 0, c, D, zr, { left: stc(0, zr), back: btc(0, zr), top: roof });
     sc.quad([0, c, zr], [c, -c, 0], [0, 0, -zr], otc(0, zr));
@@ -823,7 +913,8 @@ const Houses = (() => {
       sc.quad([0, c, 3.0], [c, -c, 0], [-.72, -.72, -.55], tt, { both: true }); }
     // ---- en la terraza: tanque de agua
     { const tx = r.uniform(c + .5, W - 1.4), ty = r.uniform(D * .4, D - 1.4);
-      sc.box(tx, ty, zr, tx + .9, ty + .9, zr + 1.0, { front: [40, 40, 44], back: [40, 40, 44], left: [30, 30, 34], right: [30, 30, 34], top: [62, 62, 66] }); }
+      sc.box(tx, ty, zr, tx + .9, ty + .9, zr + 1.0, { front: [40, 40, 44], back: [40, 40, 44], left: [30, 30, 34], right: [30, 30, 34], top: [62, 62, 66] });
+      terraza(sc, { x0: .3, y0: .3, x1: W - .3, y1: D - .3, z: zr }, spec.seed, spec.wealth ?? .5, [[tx - .2, ty - .2, tx + 1.1, ty + 1.1], [0, 0, c + .4, c + .4]]); }
     return { sc, storeys, depth: D, shop: name, height: Htot };
   }
   // poste de madera (cruceta perpendicular a la calle) — local: calle a lo largo de x
@@ -946,7 +1037,8 @@ const Houses = (() => {
     }
     // paredes con su parapeto: la cara de afuera, la tapa de arriba (ESP de ancho: si no, la pared parecía de papel) y la cara de
     // adentro, corrida ESP hacia adentro; casters por lado; el techo, en abanico de triángulos
-    const techo = T.fin === "brick" ? [204, 196, 186] : [190, 188, 182], tapa = T.fin === "brick" ? [236, 232, 222] : add(T.wall, 26), ESP = .2;
+    const azarT = (Math.imul(Math.round((P[0][0] * 31 + P[1][0] * 17 + P[2 % N][1] * 13) * 10) | 1, 0x2c1b3c6d) >>> 8) % TECHOS.length;
+    const techo = { ...TECHO, ceramico: [188, 106, 80], membrana: [204, 206, 208], losa: [176, 174, 168], piedra: [206, 188, 154] }[TECHOS[azarT]], tapa = T.fin === "brick" ? [236, 232, 222] : add(T.wall, 26), ESP = .2;
     let cx = 0, cy = 0; for (const q of P) { cx += q[0] / N; cy += q[1] / N; }
     for (let i = 0; i < N; i++) { const a = P[i], b = P[(i + 1) % N], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < .05) continue;
       const rol = spec.rol[i], calle = rol === "f1" ? spec.cal[0] : rol === "f2" ? spec.cal[1] : null;
@@ -971,6 +1063,11 @@ const Houses = (() => {
       if (idx.length === 3 && Math.abs(cr(P[idx[0]], P[idx[1]], P[idx[2]])) > 1e-9) tri(P[idx[0]], P[idx[1]], P[idx[2]]); }
     tank(sc, cx, cy, zr, seed);   // el tanque de agua (en una de cada seis)
     if (spec.tipo !== "moderno") ac(sc, cx + 1.5, cy - .8, zr, seed + 3, false);
+    { const xs = P.map(q => q[0]), ys = P.map(q => q[1]); let a2 = 0; for (let i = 0; i < N; i++) { const a = P[i], b = P[(i + 1) % N]; a2 += a[0] * b[1] - b[0] * a[1]; }
+      // adentro de la planta, a 35 cm de las paredes
+      const dentro = (x, y) => { let ins = false; for (let i = 0, j = N - 1; i < N; j = i++) { const a = P[i], b = P[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+          if ((x - a[0] - dx * t) ** 2 + (y - a[1] - dy * t) ** 2 < .1225) return false; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
+      terraza(sc, { x0: Math.min(...xs) + .3, y0: Math.min(...ys) + .3, x1: Math.max(...xs) - .3, y1: Math.max(...ys) - .3, z: zr }, 7000 + azarT * 131 + Math.round(Math.abs(a2) * 10), .6, [[cx - .8, cy - .8, cx + .8, cy + .8], [cx + 1.3, cy - 1.1, cx + 2.5, cy - .3]], dentro); }
     return { sc, storeys: n, depth: 10, shop: spec.tipo === "keops" ? "PIZZERIA" : null, height: zr };
   }
 

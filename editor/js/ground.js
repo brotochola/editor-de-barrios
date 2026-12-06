@@ -41,6 +41,7 @@ const Ground = (() => {
   function dirt(ix, iy) { const t = .5 + (S(N.a, ix, iy) - .5) * .5 + (S(N.b, ix, iy) - .5) * .3 + (S(N.g, ix, iy) - .5) * .2; const g = S(N.g, ix * 5, iy * 7);
     if (g > .97) set(196, 184, 160); else if (g < .015) set(72, 56, 44); else ramp(DIRT, t); }
   function yuyo(ix, iy) { if (S(N.c, ix, iy) > .6) dirt(ix, iy); else grass(ix, iy, .8); }
+  const color = (kind) => kind === "roja" ? [176, 86, 62] : kind === "gris" ? [188, 186, 178] : kind === "cem" ? [190, 188, 180] : [228, 212, 168];
   function tiles(u, v, ix, iy, kind, dmg) {
     // u a lo largo de la calle, v hacia el lote (m)
     if (kind === "pasto") return grass(ix, iy, .4);
@@ -58,6 +59,36 @@ const Ground = (() => {
     set(b0 * f, b1 * f, b2 * f);
   }
 
+  // ---- la vereda, rota donde dice el mundo (W.roturaEn), de a baldosas enteras: faltantes con tierra, cascotes y yuyos (2); y rotas (1):
+  // sueltas que faltan, emparchadas con cemento, partidas, hundidas, con pasto en las juntas. El cemento se rompe sin grilla
+  const LADO = { cem: .15, roja: .25 };
+  function hueco(kind, ix, iy) {
+    const h = hash(Math.floor(ix / 3) * 5 + 1, Math.floor(iy / 3) * 3 + 2);
+    if (h < .06) { const f = .72 + .3 * S(N.g, ix, iy); return set(166 * f, 163 * f, 155 * f); }                        // cascote de contrapiso
+    if (h < .11) { const c = color(kind), f = .7 + .25 * S(N.g, ix, iy); return set(c[0] * f, c[1] * f, c[2] * f); }    // pedazo de baldosa
+    if (S(N.b, ix + 19, iy + 83) > .66) grass(ix, iy, .7); else { dirt(ix, iy); mulc(.9); } }
+  function vereda(W, s, side, t, d, kind, wx, wy, ix, iy) {
+    if (kind === "tierra") return tiles(t, d, ix, iy, kind, false);
+    const size = LADO[kind] || .4, tu = Math.floor(t / size), tv = Math.floor(d / size), lu = t / size - tu, lv = d / size - tv;
+    // el estado de una baldosa: el del lugar de su centro
+    const estado = (u, v) => { const ct = (u + .5) * size, cd = (v + .5) * size, dt = ct - t, dd = (cd - d) * side; return W.roturaEn(s, side, ct, cd, wx + s.dir[0] * dt + s.n[0] * dd, wy + s.dir[1] * dt + s.n[1] * dd); };
+    const e = estado(tu, tv);
+    if (!e) return tiles(t, d, ix, iy, kind, false);
+    const px = 1 / (SF * size), h = hash(tu * 31 + 7, tv * 17 + 3), cem = kind === "cem";
+    if (e === 2) { hueco(kind, ix, iy);
+      // el filo de las baldosas de al lado le hace sombra
+      if ((lu < px && estado(tu - 1, tv) !== 2) || (lv > 1 - px && estado(tu, tv + 1) !== 2)) mulc(.55);
+      return; }
+    if (!cem && h < .1) { hueco(kind, ix, iy); if (lu < px || lv > 1 - px) mulc(.6); return; }
+    if (!cem && h < .2) { const f = .95 + .1 * S(N.g, ix, iy); return set(176 * f, 174 * f, 166 * f); }               // parche de cemento
+    if (!cem && (lu < .1 || lv < .1) && S(N.b, ix * 2 + 7, iy * 2) > .58) return set(72, 100, 52);                        // pasto en la junta
+    tiles(t, d, ix, iy, kind, false);
+    if (!cem && h > .85) { mulc(.8); if (lv > 1 - px * 2) mulc(.75); }                                                    // hundida
+    else if (!cem) mulc(.93 + .1 * h);
+    // grietas: las líneas de nivel de un ruido (partidas sin orden, como en el cemento viejo)
+    if (Math.abs(S(N.b, ix + 101, iy + 57) - .5) < (cem ? .035 : .022) || (!cem && h < .3 && Math.abs(lu - lv) < px)) set(104, 94, 76);
+  }
+
   // cazuela: cuadrado de 1,4 m alineado con la calle; borde de ladrillo (1), de cemento (2) o sin borde (3); tierra con algo de pasto
   const PIT = .7, BORDE = .11;
   function cazuela(W, wx, wy, ix, iy) {
@@ -73,7 +104,7 @@ const Ground = (() => {
         return true; } }
     return false;
   }
-  const cl = { k: 0, s: null, d: 0, t: 0, ds: 0 };
+  const cl = { k: 0, s: null, d: 0, t: 0, ds: 0, cruza: false, punta: false };
   function pixel(W, wx, wy) {
     if (wx < 0 || wy < 0 || wx > W.MW || wy > W.MH) return set(40, 46, 36);
     const ix = (wx * SF) | 0, iy = (wy * SF) | 0;
@@ -81,7 +112,8 @@ const Ground = (() => {
     if (c.k === 1) {
       const s = c.s, ds = c.ds, ad = Math.abs(ds), edge = s.hw - c.d;
       // filo del cordón (la cara vertical dependía de la cámara; ahora la cámara gira)
-      if (s.sw > 0 && s.mat !== "tierra" && s.mat !== "pasillo" && edge < .07) return set(112, 110, 104);
+      // (donde tapa a una calle peor, sin cordón ni líneas: la bocacalle)
+      if (s.sw > 0 && s.mat !== "tierra" && s.mat !== "pasillo" && edge < .07 && !c.cruza) return set(112, 110, 104);
       if (s.mat === "pasillo") return W.wealthAt(wx, wy) > .18 || S(N.b, ix, iy) > .5 ? tiles(c.t, ad, ix, iy, "cem", true) : dirt(ix, iy);
       if (s.mat === "tierra") {
         if (s.type !== "pasillo" && s.sw > 0 && edge < 1.4) {     // zanja
@@ -96,9 +128,9 @@ const Ground = (() => {
         return;
       }
       // asfalto / roto / avenida
-      if (s.type === "ave" && ad < s.med) { if (s.med - ad < .15) return set(214, 210, 200); return grass(ix, iy, .3); }
-      if (s.type === "ave" && ad < s.med + .12) return set(150, 148, 142);
-      if (s.sw > 0 && edge < .4) { const f = .95 + .08 * S(N.g, ix, iy); return set(160 * f, 158 * f, 152 * f); }     // cordón cuneta
+      if (s.type === "ave" && ad < s.med && !c.punta) { if (s.med - ad < .15) return set(214, 210, 200); return grass(ix, iy, .3); }
+      if (s.type === "ave" && ad < s.med + .12 && !c.punta) return set(150, 148, 142);
+      if (s.sw > 0 && edge < .4 && !c.cruza) { const f = .95 + .08 * S(N.g, ix, iy); return set(160 * f, 158 * f, 152 * f); }     // cordón cuneta
       if (s.mat === "adoquin") adoquin(c.t, ad, ix, iy); else asphalt(ix, iy);
       if (s.mat === "roto") {
         const ph = S(N.c, ix + 300, iy + 120), pb = S(N.b, ix + 13, iy + 77);
@@ -108,7 +140,9 @@ const Ground = (() => {
         if (S(N.b, ix * 2, iy * 2) > .82 && S(N.g, ix, iy) > .5) return set(32, 32, 36);
       }
       // sendas peatonales
+      if (c.punta) return;
       for (let i = 0; i < s.cross.length; i++) if (Math.abs(c.t - s.cross[i]) < 1.5) { if ((ad + 10) % 1 < .55 && S(N.g, ix, iy) > .1) set(210, 208, 198); return; }
+      if (c.cruza) return;
       if (s.type === "ave") { const lane = Math.abs(ad - (s.med + (s.hw - s.med) / 2)); if (lane < .07 && (c.t % 6) < 3) set(214, 212, 204); }
       else if (s.mat === "asf" && s.w > .3 && ad < .07 && (c.t % 5) < 2.5) { if (s.w > .6) set(230, 200, 80); else set(214, 212, 204); }
       return;
@@ -118,14 +152,9 @@ const Ground = (() => {
       if (s.mat === "tierra") { if (dd < .6) return grass(ix, iy, .7); }
       else { if (dd < .16) return set(222, 218, 208); if (dd < .2) return set(168, 164, 156); }
       if (W.pitGrid && cazuela(W, wx, wy, ix, iy)) return;
-      let cant = dd < s.cantW;   // la franja de pasto junto al cordón (world.js: cantW, 0 si no tiene)
-      if (cant) for (let i = 0; i < s.cross.length; i++) if (Math.abs(c.t - s.cross[i]) < 1.6) cant = false;
-      if (cant) return grass(ix, iy, .2);
       // la vereda: la de ese lado de la cuadra, pareja (world.js: veredaLado), también donde no hay lote
-      let kind = s.veredaLado && s.veredaLado[sgn], dmg = false;
-      if (!kind) { kind = s.w < .3 ? "tierra" : "vain"; dmg = s.w < .45; } else if (kind === "vain_d") { kind = "vain"; dmg = true; }
-      if (kind === "roja") kind = "gris";
-      return tiles(c.t, dd, ix, iy, kind, dmg);
+      const kind = s.veredaLado[sgn];
+      return vereda(W, s, sgn, c.t, dd, kind === "roja" ? "gris" : kind, wx, wy, ix, iy);
     }
     const lot = W.lotAt(wx, wy);
     if (lot && lot.kind === "cancha") { const K2 = lot.cancha, k = lot.patio;

@@ -1,5 +1,5 @@
 // ===================== cam.js — proyección del juego con giro de cámara =====================
-// Igual que R3 (oblicua a 30° con corrimiento K), pero rotada por el giro "yaw" alrededor del eje vertical:
+// Igual que R3 (su proyección: K, SYN y CZ), pero rotada por el giro "yaw" alrededor del eje vertical:
 //   x' =  c·x + s·y      y' = -s·x + c·y            (coordenadas de vista, metros)
 //   sx = (x' + K·y')·SF   sy = -(z·CZ + y'·SYN)·SF   (px de mundo, antes de zoom y paneo)
 // El giro siempre queda en múltiplos de 7,5° (los 48 ángulos de los autos) salvo durante la transición.

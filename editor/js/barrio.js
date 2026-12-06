@@ -187,8 +187,8 @@ const Barrio = (() => {
 
     // ---- el borde del área jugable: sin paredón (el dueño, 13/11: «quitá los paredones de alrededor, y simplemente no permitimos que
     // salgan, mágicamente»). Afuera el mundo sigue igual (casas, veredas, calles), sin gente ni autos andando ni yuyos: la gente no
-    // camina afuera (su flowfield no tiene costo ahí), los autos dan la vuelta antes del borde (el de las calles) y el tuyo no lo cruza
-    // (conurbanoScene.js: AutoJugador). Los lotes que cruzan el borde se arman como los demás
+    // camina afuera (su flowfield no tiene costo ahí) y los autos dan la vuelta antes del borde (el de las calles). Los lotes que cruzan
+    // el borde se arman como los demás
 
     // ---- las esquinas de la fuente (Parque Chas): el edificio copiado a mano, con la planta del lote; el café saca sus mesas
     function esquinaChas(lot) {
@@ -413,7 +413,7 @@ const Barrio = (() => {
     // ---- veredas: árboles, gente, faroles, postes con cables
     // cables: curvas 3D partidas en tramos rectos [x0, y0, z0, x1, y1, z1, estilo] (estilo: 0 de luz, 1 de teléfono o tele, 2
     // bajada a una casa, 3 rienda al piso), un tramo cada 2,5 m o menos. Sorteo aparte (rc), así lo demás del barrio no cambia
-    const rc = R3.rng(SEED ^ 0x632be5ab), lineas_ = [];
+    const rc = R3.rng(SEED ^ 0x632be5ab), lineas_ = [], rv = R3.rng(SEED ^ 0x1f83d9ab), CAZ = .9, pitGrid = new Map();   // rv: los yuyos de la vereda rota; CAZ: el centro de una cazuela, desde el cordón
     const curva = (a, b, sag, estilo) => { const n = Math.max(3, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.5)); let prev = a;
       for (let i = 1; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t)];
         cables.push([prev[0], prev[1], prev[2], q[0], q[1], q[2], estilo]); prev = q; } };
@@ -432,27 +432,41 @@ const Barrio = (() => {
     for (const s of W.segs) {
       if (s.type === "pasillo") { for (let t = r.uni(2, 8); t < s.len; t += r.uni(6, 14)) if (r() < .12 * C.gente) { const p = at(s, t, r.uni(-.4, .4)); person(p[0], p[1], false); } continue; }
       const crossNear = (t) => s.cross.some(c => Math.abs(t - c) < 3);
-      // un árbol de vereda en t, con su cazuela y lo que crece en ella; esp: la especie (del censo), si no, la del lugar
+      // una cazuela (el cuadrado de tierra de un árbol, pegado al cordón: lo único sin baldosa en una vereda porteña) y lo que crece en
+      // ella: lo que plantan los vecinos, yuyos si nadie la cuida, o la tierra pelada. Sale del lugar, no del sorteo. Alrededor del
+      // árbol la vereda está más rota: la levantan las raíces
+      const cazuela = (side, t, conArbol) => { const p = at(s, t, side * (s.hw + CAZ)), h = (Math.imul(Math.round(p[0] * 10), 73856093) ^ Math.imul(Math.round(p[1] * 10), 19349663) ^ SEED) >>> 0, rk = R3.rng(h);
+        const tipo = s.w < .3 ? rk.pick([2, 3, 3]) : rk.pick([1, 1, 2, 2, 3]), q = rk(), linda = Math.min(.85, (.15 + .35 * s.w) * PL), plantada = !conArbol || q < linda, yuyos = !plantada && q < linda + .75 * (1.05 - s.w);
+        pits.push({ x: p[0], y: p[1], ang: Math.atan2(s.dir[1], s.dir[0]), tipo, pasto: plantada || yuyos });
+        const gi = Math.floor(p[0] / 2), gj = Math.floor(p[1] / 2), k = gi + "," + gj; if (!pitGrid.has(k)) pitGrid.set(k, []); pitGrid.get(k).push(pits[pits.length - 1]);
+        // (su lugar queda tomado: ni un farol ni un banco van adentro)
+        for (let u = -.6; u <= .61; u += .3) for (let v = -.6; v <= .61; v += .3) { const c = at(s, t + u, side * (s.hw + CAZ + v)); occ.add(Math.floor(c[0] / OC) * 100000 + Math.floor(c[1] / OC)); }
+        const L = s.rota[side]; if (conArbol) for (let i = Math.max(0, Math.round(t) - 2); i < Math.min(L.length, Math.round(t) + 2); i++) L[i] = L[i] * 1.5;
+        if (!F.yy_diente_leon) return;
+        const lista = !plantada ? ["yy_diente_leon", "yy_trebol", "yy_llanten", "yy_gramilla", "yy_brotes", "yy_pasto_seco", "yy_mata", "yy_ortiga_b"]
+          : s.w > .5 ? ["plm_lantana", "plm_lantana", "plm_agapanto", "yy_verbena", "yy_manzanilla", "yy_trebol_blanco"] : s.w > .28 ? ["plm_lantana", "plm_agapanto", "yy_verbena", "yy_mata", "yy_trebol", "yy_manzanilla"] : ["plm_yuyos", "yy_mata", "yy_gramilla", "yy_trebol", "plm_lantana"];
+        // alrededor del tronco, en las cuatro puntas de la cazuela
+        const puntas = [[-.38, -.3], [.38, -.3], [-.38, .34], [.38, .34]], n = plantada ? rk.int(2, 4) : yuyos ? rk.int(1, 3) : 0, desde = rk.int(0, 3);
+        for (let i = 0; i < n; i++) { const [u, v] = puntas[(desde + i) % 4], c = at(s, t + u + rk.uni(-.1, .1), side * (s.hw + CAZ + v + rk.uni(-.08, .08))); put(rk.pick(lista), c[0], c[1], { noClaim: true }); } };
+      // ¿hay otra cazuela a menos de 3 m?
+      const hayCazuela = (p) => { const gi = Math.floor(p[0] / 2), gj = Math.floor(p[1] / 2); for (let i = gi - 2; i <= gi + 2; i++) for (let j = gj - 2; j <= gj + 2; j++) for (const q of pitGrid.get(i + "," + j) || []) if ((q.x - p[0]) ** 2 + (q.y - p[1]) ** 2 < 9) return true; return false; };
+      // un árbol de vereda en t, en su cazuela (sin cazuela donde la vereda es de tierra); esp: la especie (del censo), si no, la del lugar
       const plantar = (side, t, esp) => {
-        const p = at(s, t, side * (s.hw + (s.cantero ? .6 : .55)));
+        const p = at(s, t, side * (s.hw + CAZ));
         let av; const c = W.classify(p[0], p[1]); if (!c || c.k !== "walk" || c.s !== s) return;
         if (esp === "palo_borracho") { put("pz_palo_borracho", p[0], p[1], { rad: 1.2 }); return; }
         const tipo = esp ? esp + "_" + (Math.abs(Math.imul(Math.round(p[0] * 10), 0x2c1b3c6d) ^ Math.imul(Math.round(p[1] * 10), 0x297a2d39)) % 3) : null;
-        if ((av = arbol(p[0], p[1], r() < .5, tipo)) && calTronco(av, s) && !s.cantero) {
-            // cazuela: cuadrado de tierra alrededor del árbol (borde de ladrillo, de cemento o sin borde), a veces con plantas o yuyos
-            const tipo = s.w < .3 ? rx.pick([2, 3, 3]) : rx.pick([1, 1, 2, 3]), conPasto = rx() < .55;
-            pits.push({ x: p[0], y: p[1], ang: Math.atan2(s.dir[1], s.dir[0]), tipo, pasto: conPasto });
-            if (rx() < Math.min(.95, .6 * PL)) { const q = at(s, t + rx.pick([-.32, .32]), side * (s.hw + .55 + rx.uni(-.25, .25)));
-              put(rx() < Math.min(.9, .35 * PL) && s.w > .3 ? rx.pick(["plm_agapanto", "pl_boj", "plm_lantana", "plm_romero"]) : rx.pick(["yy_diente_leon", "yy_trebol", "yy_llanten", "yy_cola_zorro", "yy_ortiga_b", "yy_brotes", "yy_pasto_seco"]), q[0], q[1], { noClaim: true }); } } };
+        if ((av = arbol(p[0], p[1], r() < .5, tipo)) && calTronco(av, s) && s.mat !== "tierra" && s.veredaLado[side] !== "tierra") cazuela(side, t, true); };
       for (const side of [1, -1]) {
         // (en una cuadra real, cada árbol se corre como los lotes: sigue delante de su casa)
         if (reales.size) { const L = reales.get(s), M = s.mapaReal && s.mapaReal[side], mv = (t) => M ? Math.max(1, Math.min(s.len - 1, M.t0 + (t - M.sF) * M.k)) : t;
           if (L) for (const [t, esp] of L[side > 0 ? 0 : 1]) if (!crossNear(mv(t))) plantar(side, mv(t), esp); }
         else if (s.sw >= 2.2) for (let t = r.uni(3, 9); t < s.len - 3; t += r.uni(7, 13)) {
           if (crossNear(t) || r() > (.3 + .55 * s.w) * C.arboles) continue; plantar(side, t, null); }
-        // canteros y cazuelas: agapantos, yuyos, bojs y arbolitos con jaula cerca del cordón
+        // cazuelas sin árbol (se secó y quedaron las plantas de los vecinos); donde la vereda es de tierra, las plantas van en la tierra
         if (F.plm_agapanto && s.sw >= 1.6) for (let t = rx.uni(2, 8); t < s.len - 2; t += rx.uni(5, 13)) {
-          if (crossNear(t) || rx() > Math.min(.95, (.35 + .3 * s.w) * PL)) continue; const p = at(s, t, side * (s.hw + .5)), c = W.classify(p[0], p[1]); if (!c || c.k !== "walk" || c.s !== s) continue;
+          if (crossNear(t) || rx() > Math.min(.95, (.35 + .3 * s.w) * PL)) continue; const p = at(s, t, side * (s.hw + CAZ)), c = W.classify(p[0], p[1]); if (!c || c.k !== "walk" || c.s !== s) continue;
+          if (s.mat !== "tierra" && s.veredaLado[side] !== "tierra") { if (rx() < .16 && s.sw >= 2.2 && !hayCazuela(p) && claim(p[0], p[1], .5)) cazuela(side, t, false); continue; }
           put(rx() < .06 ? "pl_jaula" : rx.pick(s.w > .55 ? ["plm_agapanto", "pl_boj", "plm_agapanto", "plm_jazmin", "plm_formio", "pl_lavanda", "plm_lantana", "plm_strelitzia", "plm_plumbago", "plm_cortadera"] : s.w < .3 ? ["plm_yuyos", "plm_yuyos", "plm_agapanto", "yy_seco_alto", "yy_mostacilla"] : ["plm_agapanto", "plm_yuyos", "pl_boj", "plm_romero", "plm_lantana", "plm_plumbago", "plm_cortadera"]), p[0], p[1]); }
         // yuyos que salen solos: junto al cordón y contra las paredes, nunca en medio de la vereda (más en los barrios pobres y en las
         // calles de tierra). Un solo sorteo para el lugar (q), como antes: así lo demás del barrio no cambia
@@ -469,6 +483,14 @@ const Barrio = (() => {
             const pared = rz() < .4, p = at(s, t, side * (pared ? s.hw + s.sw - rz.uni(.1, .3) : s.hw + rz.uni(.08, .35)));
             const c = W.classify(p[0], p[1]); if (!c || c.k !== "walk") continue;
             put(pared ? rz.pick(["yy_rastrera", "yy_mata", "yy_vinagrillo", "yy_pasto_largo", "yy_trebol_blanco", "yy_mata_seca"]) : rz.pick(["yy_mata", "yy_vinagrillo", "yy_manzanilla", "yy_mata_seca", "yy_trebol_blanco", "yy_campanilla"]), p[0], p[1], { rad: .15 }); } }
+        // y en la vereda rota, donde faltan las baldosas o entre las partidas (sorteo aparte; algún cascote en lo más pobre)
+        if (F.yy_grieta && s.sw >= 1 && s.mat !== "tierra" && s.veredaLado[side] !== "tierra") for (let t = rv.uni(.2, 1.2); t < s.len; t += rv.uni(.8, 1.8)) {
+          const d = rv.uni(.3, Math.max(.4, s.sw - .15)), q = rv(), k = rv(), p = at(s, t, side * (s.hw + d)), rota = W.roturaEn(s, side, t, d, p[0], p[1]);
+          if (!rota || q > (rota === 2 ? .8 : .3)) continue;
+          const c = W.classify(p[0], p[1]); if (!c || c.k !== "walk" || c.s !== s) continue;
+          if (rota === 2 && k < .06 && s.w < .5) { put("escombro", p[0], p[1], { rad: .35, noCollide: true }); continue; }
+          const L = rota === 1 ? ["yy_grieta", "yy_brotes", "yy_musgo", "yy_trebol", "yy_diente_leon"] : ["yy_gramilla", "yy_diente_leon", "yy_diente_leon_b", "yy_llanten", "yy_mata", "yy_pasto_seco", "yy_trebol", "yy_ortiga_b", "yy_cola_zorro"];
+          put(L[(k * L.length) | 0], p[0], p[1], { rad: .12 }); }
         if (s.sw > 1 && r() < .7) for (let t = r.uni(2, 10); t < s.len; t += r.uni(4, 12)) if (r() < (.2 + .25 * (s.type === "ave")) * C.gente) {
           const p = at(s, t, side * (s.hw + r.uni(.4, s.sw - .3))); const c = W.classify(p[0], p[1]); if (c && c.k === "walk") person(p[0], p[1], false); }
       }
@@ -548,7 +570,7 @@ const Barrio = (() => {
         } else for (let t = rg.uni(2, 15); t < s.len - 2; t += rg.uni(12, 30)) gd(rg() < .6 ? "gd_charco" : "gd_bache", at(s, t, rg.uni(-s.hw * .6, s.hw * .6)));
         // vereda
         if (s.sw >= 1.4) for (const side of [1, -1]) for (let t = rg.uni(1, 8); t < s.len - 1; t += rg.uni(4, 11) / Math.max(.25, pobre)) {
-          if (crossNear(t)) continue; const lot = veredaDe(s, side, t), q = rg(), ver = lot && lot.vereda, gris = ver === "gris" || ver === "cem" || ver === "vain" || ver === "vain_d";
+          if (crossNear(t)) continue; const lot = veredaDe(s, side, t), q = rg(), ver = lot && lot.vereda, gris = ver === "gris" || ver === "cem" || ver === "vain";
           const pared = at(s, t, side * (s.hw + s.sw - .35)), medio = at(s, t, side * (s.hw + rg.uni(.6, Math.max(.7, s.sw - .6))));
           const ck = W.classify(medio[0], medio[1]); if (!ck || ck.k !== "walk") continue;
           if (lot && (lot.kind === "negocio" || lot.kind === "negocio_casa" || lot.kind === "esquina") && q < .35) gd("gd_chicles", medio);
@@ -724,12 +746,13 @@ const Barrio = (() => {
         const otro = W.lotAt(...LP(lot.fw / 2, lot.ld + .5)), pb = LP(lot.fw / 2, lot.ld);
         if (!(patio(otro) && otro !== lot && otro.id < lot.id && Math.abs((pb[0] - otro.o[0]) * otro.nOut[0] + (pb[1] - otro.o[1]) * otro.nOut[1] - otro.ld) < 1.2)) ancha(0, lot.fw, vb, 1, false); } }
     // cazuelas: también en el mundo (el piso del editor las dibuja), con una grilla de 2 m para buscarlas rápido
-    W.pits = pits; W.pitGrid = new Map(); for (const q of pits) { const k = Math.floor(q.x / 2) + "," + Math.floor(q.y / 2); if (!W.pitGrid.has(k)) W.pitGrid.set(k, []); W.pitGrid.get(k).push(q); }
+    W.pits = pits; W.pitGrid = pitGrid;
     return { W, SEED, cat, objs, props, arboles, people, cables, cars, postes, pits, lineas, claim, occ };
   }
   // la casa/tapial/poste 3D de una clave del catálogo (misma semilla en el visor y en la exportación)
-  function build3D(spec) {
-    const phi = spec.ph != null ? dePh(spec.ph) : World.ANG[spec.a];
+  // (phi: otro rumbo que el suyo, para verla girada en el explorador 3D: no cambia la semilla, es la misma casa)
+  const rumbo = (spec) => spec.ph != null ? dePh(spec.ph) : World.ANG[spec.a];
+  function build3D(spec, phi = rumbo(spec)) {
     if (spec.t === "casa") return Houses.build({ kind: spec.k, W: spec.W, D: spec.D, p: spec.p, seed: 1000 + spec.v * 7919 + spec.wb * 104729 + spec.a * 31 + Math.round(spec.W * 10) * 17 + (spec.co ?? 0) * 613 + (spec.tj ?? 0) * 389 + (spec.ct ? spec.ct.length * 977 + spec.ct.charCodeAt(spec.ct.length - 1) * 131 : 0), wealth: [.25, .7][spec.wb], co: spec.co, al: spec.al, tj: spec.tj, ct: spec.ct, rb: spec.rb, ...(spec.hr ? { d: CASAS_REALES[spec.hr] } : {}) }, phi);
     if (spec.t === "chas") return Houses.chas(spec, phi);
     if (spec.t === "esquina") return Houses.esquina({ W: spec.W, D: spec.D, c: spec.c, p: spec.p, rub: spec.rub, seed: 9000 + spec.rub * 7919 + spec.p * 104729 + spec.a * 31, wealth: .5 }, phi);
@@ -739,5 +762,5 @@ const Barrio = (() => {
   }
   // Qué cuadro y qué espejo usa un prop que mira hacia (sx, sy) en pantalla: el dibujo mira a la derecha; si mira a la izquierda, en espejo
   function vista(F, name, sx, sy) { return [name, sx < 0]; }
-  return { generate, build3D, Q, aIdx, vista };
+  return { generate, build3D, rumbo, Q, aIdx, vista };
 })();

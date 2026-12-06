@@ -4,26 +4,28 @@
   const pl = planck, V2 = pl.Vec2;
   const MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 760;
   const loadImg = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error("no cargó una imagen")); i.src = src; });
-  // atlas v4 + los árboles procedurales (a la escala del barrio) en la franja libre de abajo
-  const atlasImg = await (async () => { const im = await loadImg(ASSETS_PNG), cv = document.createElement("canvas"); cv.width = 2048; cv.height = 3072;
-    const g = cv.getContext("2d"); g.drawImage(im, 0, 0); let x = 0, y = im.height + 2, rowH = 0;
-    for (const t of Arboles.TIPOS) { const v = Arboles.render(t).vista; if (x + v.w > 2048) { x = 0; y += rowH + 2; rowH = 0; }
-      g.drawImage(v.canvas, x, y); ASSETS.frames["arbol_" + t] = { x, y, w: v.w, h: v.h, ox: Math.round(v.ox), oy: Math.round(v.oy) }; x += v.w + 2; rowH = Math.max(rowH, v.h); }
+  // atlas v4 + los árboles procedurales y los objetos, con todos sus píxeles: la placa los dibuja a la escala del barrio (tw, th: lo que
+  // miden en el atlas; w, h: en px de mundo). Achicados acá perdían píxeles, y de cerca se veían rotos. El alto del atlas, el que haga falta
+  const atlasImg = await (async () => { const im = await loadImg(ASSETS_PNG), AW = 4096, g0 = [];   // g0: lo que se dibuja, en orden
+    let x = im.width + 2, y = 0, rowH = 0, x0 = im.width + 2;
+    // primero, la franja a la derecha de la imagen de v4; después, por debajo, todo el ancho
+    const lugar = (w, h) => { if (x + w > AW) { x = x0; y += rowH + 4; rowH = 0; } if (x0 && y + h > im.height) { x0 = 0; x = 0; y = im.height + 4; rowH = 0; } const q = [x, y]; x += w + 4; rowH = Math.max(rowH, h); return q; };
+    for (const t of Arboles.TIPOS) { const A = Arboles.render(t), e = A.escala, [ax, ay] = lugar(A.w, A.h);
+      g0.push([A.canvas, 0, 0, A.w, A.h, ax, ay]); ASSETS.frames["arbol_" + t] = { x: ax, y: ay, tw: A.w, th: A.h, w: A.w * e, h: A.h * e, ox: A.ox * e, oy: A.oy * e }; }
     // objetos (recursos/objetos.js: plantas, macetas, basura, sillas, faroles…, en las hojas de img/objetos, a la escala de los
     // personajes LPC; y lo que queda de la hoja vieja: carteles, piletas, el semáforo, las sombras): una imagen por hoja. El visor los usa a
-    // la escala del barrio (sin suavizar: son pixel art); el exportador dice en qué hoja y cuadro está cada uno (f.hd).
+    // la escala del barrio; el exportador dice en qué hoja y cuadro está cada uno (f.hd).
     // Los grafitis no van al visor: el exportador los pone en las paredes, casa por casa
-    if (typeof OBJETOS !== "undefined") { x = 0; y += rowH + 2; rowH = 0; g.imageSmoothingEnabled = false;
+    if (typeof OBJETOS !== "undefined") {
       const hojas = {}; for (const o of Object.values(OBJETOS.frames)) hojas[o.hoja] ||= loadImg(OBJETOS.hojas + o.hoja + ".png");
       for (const k in hojas) hojas[k] = await hojas[k];
       for (const [n, o] of Object.entries(OBJETOS.frames)) { const e = o.e || OBJETOS.escala, img = hojas[o.hoja];
         const hd = { img, x: o.x, y: o.y, w: o.w, h: o.h, ox: o.ox, oy: o.oy, e, zip: true, hoja: o.hoja, cuadro: o.cuadro, mece: o.mece, tierra: o.tierra, luz: o.luz, on: o.on, chorro: o.chorro, grafiti: o.grafiti };
         if (o.grafiti) { ASSETS.frames[n] = { x: 0, y: 0, w: 0, h: 0, ox: 0, oy: 0, hd }; continue; }
-        const w = Math.ceil(o.w * e), hh = Math.ceil(o.h * e); if (x + w > 2048) { x = 0; y += rowH + 2; rowH = 0; }
-        g.drawImage(img, o.x, o.y, o.w, o.h, x, y, o.w * e, o.h * e);
-        ASSETS.frames[n] = { x, y, w, h: hh, ox: Math.round(o.ox * e), oy: Math.round(o.oy * e), hd }; x += w + 2; rowH = Math.max(rowH, hh); }
-      g.imageSmoothingEnabled = true;
-      if (y + rowH > cv.height) console.warn("el atlas del visor no alcanza:", y + rowH, ">", cv.height); }
+        const [ax, ay] = lugar(o.w, o.h); g0.push([img, o.x, o.y, o.w, o.h, ax, ay]);
+        ASSETS.frames[n] = { x: ax, y: ay, tw: o.w, th: o.h, w: o.w * e, h: o.h * e, ox: o.ox * e, oy: o.oy * e, hd }; } }
+    const cv = document.createElement("canvas"); cv.width = AW; cv.height = Math.ceil(Math.max(im.height, y + rowH) / 64) * 64; const g = cv.getContext("2d");
+    g.drawImage(im, 0, 0); for (const [c, sx, sy, w, h, dx, dy] of g0) g.drawImage(c, sx, sy, w, h, dx, dy, w, h);
     // piezas de fachada (Gemini): R3 las pega en las paredes al hornear las casas
     if (typeof FACHADA !== "undefined") { const fi = await loadImg(FACHADA_PNG), c2 = document.createElement("canvas"); c2.width = fi.width; c2.height = fi.height;
       const g2 = c2.getContext("2d", { willReadFrequently: true }); g2.drawImage(fi, 0, 0);
@@ -49,6 +51,7 @@
 
   // ---------- estado del mundo
   let W, SEED = +new URLSearchParams(location.search).get("semilla") || ((Math.random() * 1e9) | 0);   // ?semilla=N abre ese barrio
+  let casas = new Map();   // lote → su casa (o esquina), la del frente; un baldío, una plaza, un sendero o una cancha no tienen
   let houses = [], chunks = new Map(), sprites = [], colliders = [], dyn = [], bakeTimes = [], yawDeps = [];
   let phys = null, city = null, player = null, driving = false;
   const crowd = Crowd({ F, CFG }), traffic = Traffic({ pl, V2, CFG, crowd });
@@ -151,10 +154,11 @@
     for (const [, c] of chunks) Gfx.removeChunk(c.h);
     chunks = new Map(); houses = []; bakedCount = 0; occ = new Set(); sprites = []; colliders = []; dyn = []; yawDeps = []; player = null; driving = false; updateDriveUI();
     BB.clear();
-    W = World.generate(SEED); Ground.init(SEED);
+    // (el mundo, el que armó barrio.js: ahí quedan las cazuelas que pinta el piso, y cada lote con la casa que le tocó)
+    const C = CFG.v, B = Barrio.generate(SEED, C, F), movingQ = []; W = B.W; occ = B.occ; lastB = B; Ground.init(SEED);
+    casas = new Map(); for (const o of B.objs) if (o.lot && !o.back && (o.kind === "house" || o.kind === "esquina" || o.kind === "chas")) casas.set(o.lot, o);
     phys = new pl.World({ gravity: V2(0, 0) }); city = phys.createBody();
     for (const e of [[[0, 0], [W.MW, 0]], [[W.MW, 0], [W.MW, W.MH]], [[W.MW, W.MH], [0, W.MH]], [[0, W.MH], [0, 0]]]) city.createFixture(pl.Edge(V2(...e[0]), V2(...e[1])));
-    const C = CFG.v, B = Barrio.generate(SEED, C, F), movingQ = []; occ = B.occ; lastB = B;
     // ---- casas y tapiales (del catálogo compartido que se exporta); los postes van agrupados por calle
     for (const o of B.objs) { if (o.kind === "poste") continue;
       addBaked("obj", { spec: o.e.spec, x: o.x0, y: o.y0 }); if (o.collider) addStaticPoly(o.collider, o.kind === "tapial" ? "tapial" : "casa"); }
@@ -406,12 +410,13 @@
     const lines = [`<b>${x.toFixed(1)}, ${y.toFixed(1)} m</b> · riqueza ${(W.wealthAt(x, y)).toFixed(2)}`];
     if (dist) lines.push(`loteo #${dist.i} · ${dist.type} · grilla ${Math.round(dist.theta * 180 / Math.PI)}° · manzana ${dist.bA.toFixed(0)}×${dist.bB.toFixed(0)} m`);
     if (c) lines.push(`${c.k === "road" ? "calzada" : "vereda"} de <b>${c.s.type}</b> (${c.s.mat}) · calzada ${(c.s.hw * 2).toFixed(1)} m · vereda ${c.s.sw.toFixed(1)} m · rumbo ${Math.round(Math.atan2(c.s.dir[1], c.s.dir[0]) * 180 / Math.PI)}°`);
-    if (lot) lines.push(`lote <b>${lot.kind}</b> · frente ${lot.fw.toFixed(1)} m · fondo ${lot.ld.toFixed(1)} m · vereda ${lot.vereda} · patio ${lot.patio} · semilla ${lot.seed}${lot.kind !== "baldio" ? (MOBILE ? ' <button id="insp3d">Ver en 3D</button>' : " · <i>clic: ver en 3D</i>") : ""}`);
+    if (lot) lines.push(`lote <b>${lot.kind}</b> · frente ${lot.fw.toFixed(1)} m · fondo ${lot.ld.toFixed(1)} m · vereda ${lot.vereda} · patio ${lot.patio} · semilla ${lot.seed}${casas.has(lot) ? (MOBILE ? ' <button id="insp3d">Ver en 3D</button>' : " · <i>clic: ver en 3D</i>") : ""}`);
     if (occ.has(Math.floor(x / OC) * 100000 + Math.floor(y / OC))) lines.push("celda ocupada");
     $("insp").innerHTML = lines.join("<br>"); $("insp").style.display = "block"; dbgDirty = true;
     const b3 = $("insp3d"); if (b3) b3.onclick = () => openLot(lot);
   }
-  const openLot = (lot) => Explorer.open({ kind: lot.kind, W: lot.fw, seed: lot.seed, wealth: lot.w, ang: lot.phi });
+  // la casa del lote en el explorador 3D, girada como se la ve
+  const openLot = (lot) => { const o = casas.get(lot); if (o) Explorer.open({ spec: o.e.spec, lot, ang: Cam.viewAng(Barrio.rumbo(o.e.spec)) }); };
   const pip = (poly, p) => { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
 
   // ---------- cámara
@@ -431,7 +436,7 @@
     if (rdrag) { rdrag = null; yawT = Cam.snap(Cam.yaw); }
     if (ptrs.size < 2) { pinch = null; if (twist) { if (twist.active) yawT = Cam.snap(Cam.yaw); twist = null; } }
     if (drag && moved < 6 && ptrs.size === 0) {
-      if (e.pointerType === "mouse") { if (DBG.inspector && hover && hover.lot && hover.lot.kind !== "baldio") openLot(hover.lot); }
+      if (e.pointerType === "mouse") { if (DBG.inspector && hover && hover.lot) openLot(hover.lot); }
       else inspectAt(e.clientX, e.clientY);
     }
     if (ptrs.size === 0) drag = null; };
@@ -504,12 +509,17 @@
     }
     const s4 = sec("Acciones", true);
     const btn = (t, f) => { const b = document.createElement("button"); b.textContent = t; b.onclick = f; s4.appendChild(b); };
-    btn("Restablecer parámetros", () => { for (const k in CFG.meta) CFG.v[k] = CFG.meta[k].def; CFG.save(); R3.setLight(CFG.v); Gfx.setLight(CFG.v); buildPanel(); rebuildKeepCam(); });
+    btn("Restablecer parámetros", () => { const inc = CFG.v.inclinacion; for (const k in CFG.meta) CFG.v[k] = CFG.meta[k].def; CFG.save(); if (CFG.v.inclinacion !== inc) return recargar();
+      R3.setLight(CFG.v); Gfx.setLight(CFG.v); buildPanel(); rebuildKeepCam(); });
     btn("Re-hornear casas", rebakeAll);
     const note = document.createElement("div"); note.className = "muted"; note.innerHTML = "⟳ regenera el barrio (misma semilla) · ◐ re-hornea las casas · sin marca: inmediato"; s4.appendChild(note);
   }
   let knobTimer = null;
+  // la inclinación de la cámara la toman al cargar R3 y todo lo que lee su proyección (los rumbos de World.ANG, la cámara, los shaders del
+  // visor): se recarga el editor con la misma semilla (los knobs ya quedaron guardados)
+  function recargar() { CFG.save(); const u = new URL(location.href); u.searchParams.set("semilla", SEED); location.href = u.href; }
   function onKnob(m) {
+    if (m.k === "inclinacion") { clearTimeout(knobTimer); knobTimer = setTimeout(recargar, 600); return; }
     if (m.fx === "live") { Gfx.setLight(CFG.v); if (m.k === "velGente") crowd.setSpeed(); if (player && m.k === "masa") setCarModel(player.veh); return; }
     if (m.fx === "bake") { R3.setLight(CFG.v); Gfx.setLight(CFG.v); clearTimeout(knobTimer); knobTimer = setTimeout(() => { rebakeAll(); if (Explorer.isOpen()) Explorer.redraw(); }, 250); return; }
     clearTimeout(knobTimer); knobTimer = setTimeout(rebuildKeepCam, 450);
@@ -526,10 +536,10 @@
         g.imageSmoothingEnabled = false; g.fillStyle = "#3a3f4b"; g.fillRect(0, 0, cv.width, cv.height);
         for (let y = 0; y < cv.height; y += 16) for (let x = (y / 16 % 2) * 16; x < cv.width; x += 32) { g.fillStyle = "#444a57"; g.fillRect(x, y, 16, 16); }
         g.drawImage(atlasImg, 0, 0, cv.width, cv.height);
-        for (const [n, f] of frames) { g.strokeStyle = n === hoverN ? "#ffeb3b" : "rgba(0,229,255,.45)"; g.lineWidth = n === hoverN ? 2 : 1; g.strokeRect(f.x * scale + .5, f.y * scale + .5, f.w * scale, f.h * scale);
-          if (n === hoverN) { g.fillStyle = "#ff4081"; g.beginPath(); g.arc((f.x + f.ox) * scale, (f.y + f.oy) * scale, 4, 0, 7); g.fill(); } }
+        for (const [n, f] of frames) { const tw = f.tw ?? f.w, th = f.th ?? f.h, k = tw / f.w || 1; g.strokeStyle = n === hoverN ? "#ffeb3b" : "rgba(0,229,255,.45)"; g.lineWidth = n === hoverN ? 2 : 1; g.strokeRect(f.x * scale + .5, f.y * scale + .5, tw * scale, th * scale);
+          if (n === hoverN) { g.fillStyle = "#ff4081"; g.beginPath(); g.arc((f.x + f.ox * k) * scale, (f.y + f.oy * k) * scale, 4, 0, 7); g.fill(); } }
         const f = hoverN && ASSETS.frames[hoverN];
-        $("atinfo").innerHTML = f ? `<b>${hoverN}</b> · ${f.w}×${f.h} px · ancla (${f.ox}, ${f.oy}) = punto donde apoya en el piso` : `${frames.length} frames en un PNG de ${atlasImg.width}×${atlasImg.height}. Pasá el mouse para ver cada uno.`;
+        $("atinfo").innerHTML = f ? `<b>${hoverN}</b> · ${f.tw ?? f.w}×${f.th ?? f.h} px · ancla (${Math.round(f.ox * ((f.tw ?? f.w) / f.w || 1))}, ${Math.round(f.oy * ((f.tw ?? f.w) / f.w || 1))}) = punto donde apoya en el piso` : `${frames.length} frames en un PNG de ${atlasImg.width}×${atlasImg.height}. Pasá el mouse para ver cada uno.`;
       } else {
         const baked = houses.filter(o => o.h3);
         const cols = Math.max(1, Math.floor((box.clientWidth - 40) / 150)); cv.width = cols * 150; cv.height = Math.max(150, Math.ceil(baked.length / cols) * 150);
@@ -539,27 +549,42 @@
       }
     }
     cv.addEventListener("mousemove", (e) => { if (mode !== "sprites") return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width / scale, y = (e.clientY - r.top) * cv.height / r.height / scale;
-      const hit = frames.find(([, f]) => x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h); const n = hit ? hit[0] : null; if (n !== hoverN) { hoverN = n; draw(); } });
+      const hit = frames.find(([, f]) => x >= f.x && y >= f.y && x < f.x + (f.tw ?? f.w) && y < f.y + (f.th ?? f.h)); const n = hit ? hit[0] : null; if (n !== hoverN) { hoverN = n; draw(); } });
     $("atSprites").onclick = () => { mode = "sprites"; draw(); }; $("atBaked").onclick = () => { mode = "baked"; draw(); };
     $("atClose").onclick = () => box.style.display = "none";
     return { toggle() { const o = box.style.display === "block"; box.style.display = o ? "none" : "block"; if (!o) draw(); } };
   })();
 
-  // ---------- explorador de casas 3D
+  // ---------- explorador de casas 3D: la casa de un lote, tal cual está en el barrio (build3D de su clave del catálogo), o una suelta
+  // (el tipo, el ancho, la riqueza y la semilla que se elijan)
   const Explorer = (() => {
     const box = $("explorer"), cv = $("excv"), g = cv.getContext("2d");
-    let seed = 1234, ang = 0, auto = false, last = 0, open = false;
+    let seed = 1234, ang = 0, auto = false, last = 0, open = false, deLote = null;   // deLote: {spec, lot}, la del lote que se abrió
+    const DEL_LOTE = "lote", opLote = $("exKind").querySelector(`[value="${DEL_LOTE}"]`);
+    // hasta dónde llega la casa (m): el centro de su planta en su marco, el radio de la planta (girándola no se sale) y el alto
+    function medidas(sc) { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, alto = 0, r2 = 0; const pts = [];
+      for (const f of sc.faces) for (const [a, b] of f.tri ? [[0, 0], [1, 0], [0, 1]] : [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const X = f.O[0] + a * f.E1[0] + b * f.E2[0], Y = f.O[1] + a * f.E1[1] + b * f.E2[1], x = sc.c * X + sc.s * Y, y = sc.c * Y - sc.s * X; pts.push([x, y]);
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); alto = Math.max(alto, f.O[2] + a * f.E1[2] + b * f.E2[2]); }
+      const c = [(x0 + x1) / 2, (y0 + y1) / 2]; for (const [x, y] of pts) r2 = Math.max(r2, (x - c[0]) ** 2 + (y - c[1]) ** 2);
+      return { c, radio: Math.sqrt(r2), alto }; }
     function draw() {
-      const kind = $("exKind").value, Wm = +$("exW").value, wealth = +$("exWealth").value;
+      const enLote = $("exKind").value === DEL_LOTE, kind = $("exKind").value, Wm = enLote ? deLote.spec.W || deLote.lot.fw : +$("exW").value, wealth = +$("exWealth").value;
+      // la del lote es como es: el ancho, la riqueza y «Otra casa» son de las sueltas
+      for (const id of ["exNew", "exW", "exWealth"]) { $(id).disabled = enLote; $(id).title = enLote ? "Es la casa del lote: elegí un tipo en la lista para ver otras" : ""; }
       $("exWv").textContent = Wm.toFixed(1) + " m"; $("exAv").textContent = Math.round(((ang * 180 / Math.PI) % 360 + 360) % 360) + "°";
-      const b = Houses.build({ kind, W: Wm, seed, wealth }, ang), res = b.sc.render({ groundShadow: true });
-      const Z = 3, cx = cv.width / 2, cy = cv.height * .68, c = [Wm / 2, b.depth / 2];
+      const b = enLote ? Barrio.build3D(deLote.spec, ang) : Houses.build({ kind, W: Wm, seed, wealth }, ang), res = b.sc.render({ groundShadow: true });
+      // la ampliación más grande (de a media, hasta 3) con la que entra girada para cualquier lado
+      const { c, radio, alto } = medidas(b.sc), abajo = radio * R3.SYN * R3.SF, arriba = abajo + alto * R3.CZ * R3.SF, MARGEN = 10;
+      const Zmax = Math.min((cv.width - MARGEN * 2) / (radio * 2 * R3.SF), (cv.height - MARGEN * 2) / (abajo + arriba)), Z = Zmax < 1 ? Zmax : Math.min(3, Math.floor(Zmax * 2) / 2);
+      const cx = cv.width / 2, cy = Math.round((cv.height - (abajo + arriba) * Z) / 2 + arriba * Z);
       g.fillStyle = "#c9bd9b"; g.fillRect(0, cy - 40, cv.width, cv.height); g.fillStyle = "#5c6a4c"; g.fillRect(0, 0, cv.width, cy - 40);
       g.imageSmoothingEnabled = false;
-      const off = P(-(Math.cos(ang) * c[0] - Math.sin(ang) * c[1]), -(Math.sin(ang) * c[0] + Math.cos(ang) * c[1]));
+      const off = R3.proj(-(Math.cos(ang) * c[0] - Math.sin(ang) * c[1]), -(Math.sin(ang) * c[0] + Math.cos(ang) * c[1]), 0);   // (sin el giro de la cámara del barrio)
       if (res.shadow) { g.globalAlpha = CFG.v.sombraPiso; g.drawImage(res.shadow.canvas, cx + (off[0] - res.shadow.ax) * Z, cy + (off[1] - res.shadow.ay) * Z, res.shadow.canvas.width * Z, res.shadow.canvas.height * Z); g.globalAlpha = 1; }
       g.drawImage(res.canvas, cx + (off[0] - res.ax) * Z, cy + (off[1] - res.ay) * Z, res.canvas.width * Z, res.canvas.height * Z);
-      $("exInfo").textContent = `${kind}${b.shop ? " · " + b.shop : ""} · ${b.storeys} piso${b.storeys > 1 ? "s" : ""} · semilla ${seed}`;
+      const que = !enLote ? kind : deLote.lot.chas ? `esquina ${deLote.spec.tipo} · ${deLote.lot.chas.calles.filter(Boolean).join(" y ")}` : deLote.spec.k || deLote.lot.kind;
+      $("exInfo").textContent = `${que}${b.shop ? " · " + b.shop : ""} · ${b.storeys} piso${b.storeys > 1 ? "s" : ""}${enLote ? "" : " · semilla " + seed}`;
     }
     function loop(t) { if (!open) return; if (auto && t - last > 60) { ang = (ang + .06) % (Math.PI * 2); $("exA").value = ang * 180 / Math.PI; draw(); last = t; } requestAnimationFrame(loop); }
     $("exNew").onclick = () => { seed = (Math.random() * 1e9) | 0; draw(); };
@@ -569,7 +594,10 @@
     $("exClose").onclick = () => { open = false; box.style.display = "none"; };
     let dragX = null; cv.addEventListener("pointerdown", e => dragX = e.clientX); window.addEventListener("pointerup", () => dragX = null);
     cv.addEventListener("pointermove", e => { if (dragX == null) return; ang += (e.clientX - dragX) * .01; dragX = e.clientX; $("exA").value = ((ang * 180 / Math.PI) % 360 + 360) % 360; draw(); });
-    return { open(spec) { if (spec) { $("exKind").value = spec.kind; $("exW").value = spec.W; $("exWealth").value = spec.wealth; seed = spec.seed; ang = spec.ang || 0; $("exA").value = ((ang * 180 / Math.PI) % 360 + 360) % 360; }
+    // o: {spec, lot, ang}, la casa de un lote; sin o, las sueltas
+    return { open(o) { deLote = o || null; opLote.hidden = !o;
+        if (o) { $("exKind").value = DEL_LOTE; $("exW").value = o.spec.W || o.lot.fw; $("exWealth").value = o.lot.w; seed = o.lot.seed; ang = o.ang; $("exA").value = ((ang * 180 / Math.PI) % 360 + 360) % 360; }
+        else if ($("exKind").value === DEL_LOTE) $("exKind").value = "casa";
         open = true; box.style.display = "flex"; draw(); requestAnimationFrame(loop); }, isOpen: () => open, redraw: draw, close() { $("exClose").onclick(); } };
   })();
 
@@ -577,13 +605,29 @@
   const regen = () => { SEED = (Math.random() * 1e9) | 0; build(); center(); };
   $("bR").onclick = regen; $("bP").onclick = () => setZoom(zin()); $("bM").onclick = () => setZoom(zout());
   $("bX").onclick = () => Explorer.open(); $("bT").onclick = () => Atlas.toggle(); $("bV").onclick = startDriving;
-  // exportar el barrio que se ve, para Conurbano-weed
+  // exportar el barrio que se ve: el paquete para el demo de WeedJS (FORMATO.md)
   $("bExp").onclick = async () => {
     const b = $("bExp"); if (b.disabled || !lastB) return; b.disabled = true; const L = $("load"); L.style.display = "block";
     try { const r = await Exportar.exportar(lastB, atlasImg, F, (m) => { L.textContent = "exportando: " + m; });
       const a = document.createElement("a"); a.href = URL.createObjectURL(r.zip); a.download = (window.__editor && window.__editor.barrio && window.__editor.barrio.W.real ? window.__editor.barrio.W.carpeta : "barrio_" + SEED) + ".zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       window.__export = r; L.textContent = "exportado: " + Math.round(r.zip.size / 1048576 * 10) / 10 + " MB"; setTimeout(() => L.style.display = "none", 4000); }
     catch (e) { console.error(e); L.textContent = "no se pudo exportar: " + e.message; }
+    b.disabled = false; };
+  // verlo en WeedJS: el mismo paquete, mandado al servidor del editor (herramientas/servir.js lo deja en vista/paquete), y la vista de
+  // WeedJS (vista/: las casas, los árboles, los objetos y los faroles con la luz de WeedJS, sin autos ni gente) en otra pestaña. La
+  // pestaña se abre con el click (abierta después de exportar, el navegador la bloquea) y sin opener, en su propio proceso: como hija
+  // del editor compartía su memoria con el barrio armado y la exportación, y la pestaña del editor se caía. La vista espera sola a que
+  // llegue un paquete exportado después del click (?esperar)
+  $("bWeed").onclick = async () => {
+    const b = $("bWeed"); if (b.disabled || !lastB) return; b.disabled = true; const L = $("load"); L.style.display = "block";
+    window.open("../vista/?esperar=" + Date.now(), "_blank", "noopener");
+    try { const r = await Exportar.exportar(lastB, atlasImg, F, (m) => { L.textContent = "para WeedJS: " + m; });
+      L.textContent = "para WeedJS: mandando el paquete";
+      let resp; try { resp = await fetch("../vista/paquete", { method: "POST", body: r.zip }); }
+      catch (e) { throw new Error("el servidor no lo recibió (¿el editor está servido con node herramientas/servir.js?)"); }
+      if (!resp.ok) throw new Error(resp.status === 404 || resp.status === 405 ? "este servidor no recibe paquetes: serví el editor con node herramientas/servir.js" : await resp.text());
+      L.textContent = "en WeedJS: la vista lo abre en su pestaña"; setTimeout(() => L.style.display = "none", 4000); }
+    catch (e) { console.error(e); L.textContent = "no se pudo ver en WeedJS: " + e.message; }
     b.disabled = false; };
   $("bPanel").onclick = () => $("panel").classList.toggle("hide");
   $("bRotL").onclick = () => rotateBy(-6); $("bRotR").onclick = () => rotateBy(6); $("bN").onclick = () => { yawT = 0; };

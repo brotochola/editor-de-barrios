@@ -140,7 +140,7 @@ const Perf = (() => {
   function report() {
     const n = hCount, [p50, p95, p99] = pct(hFrame, n, [.5, .95, .99]); let s = 0; for (let i = 0; i < n; i++) s += hFrame[i];
     const m = performance.memory, L = [];
-    L.push("== Reporte de rendimiento — Barrio Conurbano ==", new Date().toISOString(), navigator.userAgent, `placa: ${renderer} · GPU timer: ${gpuSupported}`,
+    L.push("== Reporte de rendimiento — Editor de Barrios ==", new Date().toISOString(), navigator.userAgent, `placa: ${renderer} · GPU timer: ${gpuSupported}`,
       `pantalla ${innerWidth}x${innerHeight} @${devicePixelRatio} · canvas ${C.canvasW}x${C.canvasH} · núcleos ${navigator.hardwareConcurrency} · mem ${navigator.deviceMemory || "?"} GB`,
       `FPS ${(1000 / (s / n)).toFixed(1)} · p50 ${p50.toFixed(1)} · p95 ${p95.toFixed(1)} · p99 ${p99.toFixed(1)} ms · draw calls ${drawsLast} · GPU ${gpuMs >= 0 ? gpuMs.toFixed(2) + " ms" : "n/d"}`);
     for (let i = 0; i < NS; i++) L.push(`  ${LABEL[SEC[i]]}: ${ema[i].toFixed(2)} ms (pico ${peak[i].toFixed(1)})`);

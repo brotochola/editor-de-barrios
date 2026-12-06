@@ -4,6 +4,10 @@
 const World = (() => {
   const { rng, vnoise } = R3;
   const CLS = { ave: 4, calle: 3, pasaje: 2, pasillo: 1 };
+  // en un cruce gana la calle de mejor material, en todo su ancho (asfalto sobre adoquín, sobre asfalto roto, sobre tierra); entre iguales,
+  // la que tiene el punto más adentro (por la mitad de la esquina: no se nota, es el mismo material). s.prio es lo que se compara con la
+  // distancia (m · 100, como cls): PRIO por escalón, más que el ancho de cualquier calle
+  const RANGO = { asf: 4, adoquin: 3, roto: 2, tierra: 1, pasillo: 0 }, PRIO = 5000;
   // los 48 rumbos de pantalla de los autos (cada 7,5°) pasados a ángulos del mundo (proyección oblicua: x + K·y, −SYN·y)
   const TAU = 2 * Math.PI, ANG = (() => { const o = []; for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24, dy = -Math.sin(a) / R3.SYN, dx = Math.cos(a) + R3.K * Math.sin(a) / R3.SYN;
     o.push(((Math.atan2(dy, dx) % TAU) + TAU) % TAU); } return o.sort((a, b) => a - b); })();
@@ -154,8 +158,9 @@ const World = (() => {
       const VER = (RM && RM.estilo && RM.estilo.vereda) || C.vereda;   // el ancho de vereda del barrio real, si lo trae
       let sw = { ave: VER * 1.45, calle: VER * (w < .3 ? .8 : 1), pasaje: VER * (w < .4 ? .45 : .56), pasillo: 0 }[type] * AN; const sw0 = sw;
       if (mat === "tierra" && type !== "pasillo") sw = Math.max(sw, extra.tierra ? 1.6 : 2.6);
+      if (type !== "pasillo" && mat !== "tierra" && sw >= 2.5) r();   // (este sorteo era el de la franja de pasto: queda, así lo demás no cambia)
       const s = { id: segs.length, a, b, len, dir: [(b[0] - a[0]) / len, (b[1] - a[1]) / len], type, mat, hw, sw, sw0, w, cls: CLS[type],
-        med: type === "ave" ? Math.max(0, Math.min(hw - 2.5, extra.medR ?? C.cantCentral / 2)) : 0, nombre: extra.nombre || "", cantero: type !== "pasillo" && mat !== "tierra" && sw >= 2.5 && r() < (w < .35 ? .45 : .85), cross: [], lots: { 1: [], "-1": [] }, district: d };
+        med: type === "ave" ? Math.max(0, Math.min(hw - 2.5, extra.medR ?? C.cantCentral / 2)) : 0, nombre: extra.nombre || "", cross: [], lots: { 1: [], "-1": [] }, district: d };
       s.n = [-s.dir[1], s.dir[0]];
       segs.push(s); return s;
     };
@@ -179,12 +184,18 @@ const World = (() => {
       for (const s of segs) { if (!parejo(s)) continue; const g = raiz(s.id); let m = largo.get(g); if (!m) largo.set(g, m = new Map()); m.set(s.mat, (m.get(s.mat) || 0) + s.len); }
       for (const s of segs) { if (!parejo(s)) continue; let mat = s.mat, best = 0; for (const [k, l] of largo.get(raiz(s.id))) if (l > best) { best = l; mat = k; }
         if (mat === s.mat) continue;
-        // lo que depende del material: la vereda de tierra es más ancha, y el cantero (con un sorteo propio de la cuadra)
-        s.mat = mat; s.sw = mat === "tierra" ? Math.max(s.sw0, 2.6) : s.sw0;
-        s.cantero = mat !== "tierra" && s.sw >= 2.5 && (Math.imul(s.id + 1, 0x9e3779b1) >>> 0) / 4294967296 < (s.w < .35 ? .45 : .85); } }
-
-    // la franja de pasto junto al cordón (cantero), de un tercio de la vereda, entre 1 y 2,2 m (0: no tiene)
-    for (const s of segs) s.cantW = s.cantero ? Math.min(2.2, Math.max(1, .35 * s.sw)) : 0;
+        // lo que depende del material: la vereda de tierra es más ancha
+        s.mat = mat; s.sw = mat === "tierra" ? Math.max(s.sw0, 2.6) : s.sw0; } }
+    for (const s of segs) { s.rango = RANGO[s.mat]; s.prio = s.cls + s.rango * PRIO; }
+    // las puntas: una calle que termina contra otras peores (una T) llena la bocacalle hasta el borde de enfrente, en vez de terminar en
+    // redondo. s.punta[0 la de a, 1 la de b] = cuánto sigue (m), donde hay una calle peor; −1: no es de esas (termina en redondo o sigue)
+    for (const s of segs) { s.punta = [-1, -1]; if (s.type === "pasillo") continue;
+      [s.a, s.b].forEach((p, e) => { let sigue = -1;
+        for (const o of segs) { if (o === s || o.type === "pasillo" || Math.abs(o.a[0] - p[0]) > o.len + 2 || Math.abs(o.a[1] - p[1]) > o.len + 2 || segDist(o, p[0], p[1]).d > 1.5) continue;
+          if (o.rango >= s.rango) { sigue = -1; return; }
+          const sen = Math.abs(s.dir[0] * o.dir[1] - s.dir[1] * o.dir[0]), cos = Math.abs(s.dir[0] * o.dir[0] + s.dir[1] * o.dir[1]);
+          sigue = Math.max(sigue, sen > .35 ? (o.hw + s.hw * cos) / sen : 0); }
+        s.punta[e] = Math.min(25, sigue); }); }
     // ---------- índice espacial de calles
     const B = 16, GW = Math.ceil(MW / B) + 2, GH = Math.ceil(MH / B) + 2, buckets = Array.from({ length: GW * GH }, () => []);
     for (const s of segs) { const rad = s.hw + s.sw + 1.5;
@@ -199,37 +210,29 @@ const World = (() => {
     const ROTONDAS = ((RM && RM.rotondas) || []).map(q => [q[0], q[1], q[2], q[2] + (q[3] - q[2]) * C.ancho]);   // la calzada, con las calles más anchas
     function enRotonda(x, y) { for (let i = 0; i < ROTONDAS.length; i++) { const q = ROTONDAS[i], dx = x - q[0], dy = y - q[1], d2 = dx * dx + dy * dy;
         if (d2 < q[3] * q[3]) return d2 < q[2] * q[2] ? 2 : 1; } return 0; }
-    // clasificación de un punto (sin lotes)
-    // igual que classify pero sin crear objetos: escribe en "o" (k: 0 nada, 1 calzada, 2 vereda) — para el horneado del piso
+    // clasificación de un punto (sin lotes), sin crear objetos: escribe en "o" (k: 0 nada, 1 calzada, 2 vereda) — para el horneado del piso
     function classifyInto(x, y, o) {
-      let rk = 0, wk = 0, rs = null, ws = null, rd = 0, rt = 0, rds = 0, wd = 0, wt = 0, wds = 0;
+      let rk = 0, wk = 0, rs = null, ws = null, rd = 0, rt = 0, rds = 0, wd = 0, wt = 0, wds = 0, peor = 9, es = null, et = 0, eds = 0;   // es: la calle cuya punta llena este punto
       const gx = Math.floor(x / B), gy = Math.floor(y / B);
       if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) { const L = buckets[gy * GW + gx];
         for (let i = 0; i < L.length; i++) { const s = L[i];
           const px = x - s.a[0], py = y - s.a[1], t = px * s.dir[0] + py * s.dir[1], tc = t < 0 ? 0 : t > s.len ? s.len : t;
           const dx = x - (s.a[0] + s.dir[0] * tc), dy = y - (s.a[1] + s.dir[1] * tc), d = Math.sqrt(dx * dx + dy * dy), ds = px * s.n[0] + py * s.n[1];
-          if (d < s.hw) { const k = (d - s.hw) - s.cls * .01; if (!rs || k < rk) { rs = s; rk = k; rd = d; rt = t; rds = ds; } }
+          const pt = t < 0 ? s.punta[0] : t > s.len ? s.punta[1] : -1;
+          if (pt >= 0 && Math.abs(ds) < s.hw) { if ((t < 0 ? -t : t - s.len) < pt && (!es || s.prio > es.prio)) { es = s; et = t; eds = ds; } }
+          else if (d < s.hw) { const k = (d - s.hw) - s.prio * .01; if (s.rango > 0 && s.rango < peor) peor = s.rango; if (!rs || k < rk) { rs = s; rk = k; rd = d; rt = t; rds = ds; } }
           else if (s.sw > 0 && d < s.hw + s.sw) { const k = d - s.hw - s.sw; if (!ws || k < wk) { ws = s; wk = k; wd = d; wt = t; wds = ds; } } } }
+      if (es && rs && es.rango > rs.rango) { rs = es; rd = Math.abs(eds); rt = et; rds = eds; } else es = null;
       if (ROTONDAS.length) { const rz = enRotonda(x, y);
         if (rz === 2) { o.k = 0; o.s = null; return o; }
         if (rz === 1 && !rs) { let bd = 1e9; const L = near(x, y); for (let i = 0; i < L.length; i++) { const s = L[i], q = segDist(s, x, y); if (q.d < bd) { bd = q.d; rs = s; rd = q.d; rt = q.t; rds = q.ds; } } } }
-      if (rs) { o.k = 1; o.s = rs; o.d = rd; o.t = rt; o.ds = rds; } else if (ws) { o.k = 2; o.s = ws; o.d = wd; o.t = wt; o.ds = wds; } else { o.k = 0; o.s = null; }
+      // (cruza: el punto también es de una calle peor, que esta tapa; punta: es de su punta)
+      o.punta = !!es;
+      if (rs) { o.k = 1; o.s = rs; o.d = rd; o.t = rt; o.ds = rds; o.cruza = peor < rs.rango; } else if (ws) { o.k = 2; o.s = ws; o.d = wd; o.t = wt; o.ds = wds; } else { o.k = 0; o.s = null; }
       return o;
     }
-    function classify(x, y) {
-      let road = null, rk = 0, walk = null, wk = 0;
-      for (const s of near(x, y)) {
-        const q = segDist(s, x, y);
-        if (q.d < s.hw) { const k = (q.d - s.hw) - s.cls * .01; if (!road || k < rk) { road = { s, ...q }; rk = k; } }
-        else if (s.sw > 0 && q.d < s.hw + s.sw) { const k = q.d - s.hw - s.sw; if (!walk || k < wk) { walk = { s, ...q }; wk = k; } }
-      }
-      if (ROTONDAS.length) { const rz = enRotonda(x, y);
-        if (rz === 2) return null;
-        if (rz === 1 && !road) { let bd = 1e9; for (const s of near(x, y)) { const q = segDist(s, x, y); if (q.d < bd) { bd = q.d; road = { s, ...q }; } } } }
-      if (road) return { k: "road", ...road };
-      if (walk) return { k: "walk", ...walk };
-      return null;
-    }
+    // lo mismo, como objeto: {k: "road" o "walk", s, d, t, ds}, o null
+    function classify(x, y) { const o = classifyInto(x, y, {}); return o.k === 0 ? null : { k: o.k === 1 ? "road" : "walk", s: o.s, d: o.d, t: o.t, ds: o.ds }; }
 
     // ---------- cruces (sendas, nomencladores, semáforos)
     const inters = [];
@@ -560,7 +563,8 @@ const World = (() => {
         ["edificio", 16 * (C.edificios ?? 1) * (w - .45)], ["petit", 12 * (C.edificios ?? 1) * (w - .45)]]);
       const phi = Math.atan2(ux[1], ux[0]);   // local x -> ux ; local -y -> hacia la calle
       const L = { id, q, o, ux, nOut, fw, ld, seg: s, side, w, kind, phi, seed: (r() * 1e9) | 0,
-        vereda: w < .3 ? pickW(r, [["tierra", 4], ["cem", 2], ["vain_d", 1.5], ["pasto", 3]]) : pickW(r, [["vain", 5], ["vain_d", 1.6], ["gris", 2.5], ["cem", 2.5], ["roja", 1], ["tierra", w < .5 ? .6 : 0]]),
+        // la vereda: baldosas o cemento, nunca pasto; en la villa no hay (tierra). Cuánto está rota va aparte (s.rota, más abajo)
+        vereda: ((k) => villa ? "tierra" : k)(w < .3 ? pickW(r, [["cem", 4], ["vain", 3], ["gris", 2], ["tierra", .6]]) : pickW(r, [["vain", 6.6], ["gris", 2.5], ["cem", 2.5], ["roja", 1]])),
         // patio: en la Capital casi no hay pasto (estilo.pasto: cuánto del de siempre); baldosa colorada o cemento
         patio: kind === "baldio" ? "yuyo" : w < .3 ? pickW(r, [["tierra", 4], ["pasto", 2 * PASTO], ["cem", 3]]) : w < .65 ? pickW(r, [["pasto", 2.5 * PASTO], ["cem", 3.5], ["roja", 3]]) : pickW(r, [["pasto", 5 * PASTO], ["cem", 1.5], ["roja", 2]]) };
       // un baldío de cada tres es sólo basura, sobre la tierra (los otros, yuyos y basura): sale de su semilla, no del sorteo
@@ -641,11 +645,34 @@ const World = (() => {
       for (const l of lots) if (l._manz !== undefined && tipoDe.has(l._manz)) l.vereda = tipoDe.get(l._manz);
       for (const sg of segs) { sg.veredaLado = {};
         for (const side of [1, -1]) { const m = deLado(sg, side);
+          // del lado de la villa no hay vereda: tierra (en una avenida, una de cemento)
+          { const t = sg.len / 2, off = side * (sg.hw + sg.sw + 1.5); if (villaAt(sg.a[0] + sg.dir[0] * t + sg.n[0] * off, sg.a[1] + sg.dir[1] * t + sg.n[1] * off)) { sg.veredaLado[side] = sg.type === "ave" ? "cem" : "tierra"; continue; } }
           if (m >= 0 && tipoDe.has(m)) { sg.veredaLado[side] = tipoDe.get(m); continue; }
           const peso = new Map(); let kind = null, best = 0;
           for (const e of sg.lots[side]) if (e.lot.vereda) peso.set(e.lot.vereda, (peso.get(e.lot.vereda) || 0) + (e.t1 - e.t0));
           for (const [k, p] of peso) if (p > best) { best = p; kind = k; }
-          sg.veredaLado[side] = kind; } } }
+          sg.veredaLado[side] = kind || (sg.w < .3 ? "cem" : "vain"); } } }
+    // ---------- veredas rotas: más pobreza, más rotas (casi sanas en lo rico; knob veredasRotas). Cada frentista arregla la suya: el
+    // nivel cambia de lote a lote (su riqueza, su suerte y qué es: un negocio la cuida, frente a un baldío o una obra está peor).
+    // s.rota[lado][metro] = el nivel (0 sana, 1 muy rota). Dónde está rota lo dice un campo suave de 64 × 64 m que se repite, con
+    // valores parejos entre 0 y 1 (el rango de cada celda): la parte rota de una vereda es justo la que dice su nivel
+    const RN = 256, RC = 4, campo = new Float32Array(RN * RN);   // RC: celdas por metro
+    { const rr = rng(seed ^ 0x6d2b79f5), n1 = R3.vnoiseCiclico(RN, RN, 7, rr), n2 = R3.vnoiseCiclico(RN, RN, 3, rr), v = new Float32Array(RN * RN), orden = new Uint32Array(RN * RN);
+      for (let i = 0; i < v.length; i++) { v[i] = .62 * n1[i] + .38 * n2[i]; orden[i] = i; }
+      orden.sort((a, b) => v[a] - v[b]); for (let i = 0; i < v.length; i++) campo[orden[i]] = i / v.length; }
+    { const nivel = (w) => Math.pow(Math.max(0, Math.min(1, (.85 - w) / .6)), 1.9) * (C.veredasRotas ?? 1);
+      const CUIDA = { negocio: .6, negocio_casa: .7, edificio: .35, petit: .35, esquina: .7, esquinaChas: .7, baldio: 1.7, obra: 1.4, galpon: 1.3, plaza: .6 };
+      const azar = (k) => (Math.imul(k ^ (k >>> 15), 0x2c1b3c6d) >>> 8) / 16777216;
+      for (const s of segs) { s.rota = {}; const n = Math.ceil(s.len) + 1;
+        for (const side of [1, -1]) { const L = s.rota[side] = new Float32Array(n);
+          for (let i = 0; i < n; i++) L[i] = nivel(s.w) * (.35 + 1.3 * azar((s.id + 1) * 7919 + (side > 0 ? 0 : 104729) + Math.floor(i / 9) * 613));
+          for (const e of s.lots[side]) { const l = e.lot, v = nivel(l.w) * (CUIDA[l.kind] ?? 1) * (.35 + 1.3 * azar(l.seed));
+            for (let i = Math.max(0, Math.floor(e.t0)); i < Math.min(n, Math.ceil(e.t1)); i++) L[i] = v; } } } }
+    // cómo está la vereda de ese lado de s en (x, y): t a lo largo, d desde el cordón (m). 0 sana; 1 rota (baldosas partidas, flojas,
+    // emparchadas); 2 sin baldosas: tierra, cascotes y yuyos (más junto al cordón)
+    const roturaEn = (s, side, t, d, x, y) => { const R = s.rota[side], L = Math.min(1.3, R[t < 0 ? 0 : t >= R.length ? R.length - 1 : t | 0]); if (L < .02) return 0;
+      const ox = Math.imul(s.id + 1, 73) + (side > 0 ? 0 : 131), v = campo[((((y * RC) | 0) + Math.imul(s.id, 41)) & (RN - 1)) * RN + ((((x * RC) | 0) + ox) & (RN - 1))], cordon = d < 1 ? 1.6 : 1;
+      return v < L * .17 * cordon ? 2 : v < L * .6 ? 1 : 0; };
     const lotAt = (x, y) => { const gx = (x * LR) | 0, gy = (y * LR) | 0; if (gx < 0 || gy < 0 || gx >= LW || gy >= LH) return null; const i = lotGrid[gy * LW + gx]; return i >= 0 ? lots[i] : null; };
     // el piso de un lote en (x, y), como lo pinta el exportador. Una casa con fondo (barrio.js: lot.patioV): el patio de baldosas de su
     // material (lot.piso) hasta patioV desde el frente, y después su jardín (lot.jardin). Si no: el del patio en los primeros 13 m desde
@@ -654,7 +681,7 @@ const World = (() => {
       if (lot.patioV != null) return v > lot.patioV ? lot.jardin : lot.piso;
       return lot.patio !== "yuyo" && lot.kind !== "plaza" && lot.kind !== "sendero" && lot.kind !== "cancha" && v > 13 && PASTO >= .5 ? (lot.w < .3 ? "tierra" : "pasto") : lot.patio; };
     const pisoEn = (x, y) => { const l = lotAt(x, y); return l ? pisoLote(l, x, y) : null; };
-    return { MW, MH, MG, dentro, segs, lots, districts, inters, classify, classifyInto, lotAt, pisoLote, pisoEn, wealthAt, near, raw, plazas, villaAt, zona, real: RM ? RM.nombre : null, carpeta: RM ? (RM.carpeta || "carabobo") : "barrio", estilo: (RM && RM.estilo) || {}, inicio: RM ? RM.inicio : null,
+    return { MW, MH, MG, dentro, segs, lots, districts, inters, classify, classifyInto, lotAt, pisoLote, pisoEn, wealthAt, near, raw, plazas, villaAt, zona, roturaEn, real: RM ? RM.nombre : null, carpeta: RM ? (RM.carpeta || "carabobo") : "barrio", estilo: (RM && RM.estilo) || {}, inicio: RM ? RM.inicio : null,
       arbolesReales: RM && RM.arboles ? { especies: RM.especies, lista: RM.arboles } : null, rotondas: ROTONDAS, pasto: PASTO };
   }
 

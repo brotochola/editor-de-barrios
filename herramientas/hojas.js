@@ -1,9 +1,9 @@
-// Arma las hojas de objetos que lee el juego: img/objetos/<pack>.png|json (una por pack de arte/objetos, según indice.csv) y
+// Arma las hojas de objetos del catálogo del editor: img/objetos/<pack>.png|json (una por pack de arte/objetos, según indice.csv) y
 // img/objetos/viejos.png|json (lo que queda de la hoja vieja del editor: carteles, piletas, pizarras, el semáforo y las sombras), más
 // img/objetos/hojas.js, la lista que importa la escena, y la hoja de fachadas del editor (editor/recursos/fachada.png|js, con las piezas
 // fd_* de arte/fachadas). Las arma editor/hojas.html en un Chromium sin ventana (canvas).
 // Después corre herramientas/objetos.js, que arma el catálogo del editor con esas hojas.
-// Con el juego servido (node herramientas/servir.js 8010): node herramientas/hojas.js [--url http://127.0.0.1:8010]
+// Con el editor servido (node herramientas/servir.js 8010): node herramientas/hojas.js [--url http://127.0.0.1:8010]
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { playwright } = require('./playwright.js');
 const R = path.join(__dirname, '..'), DIR = path.join(R, 'arte', 'objetos'), SAL = path.join(R, 'img', 'objetos');
