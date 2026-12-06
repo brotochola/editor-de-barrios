@@ -8,6 +8,7 @@ pasó a ese demo; este repo es sólo el editor.
 ## Cómo correrlo
 
 - `node herramientas/servir.js 8000` y abrí `http://localhost:8000/editor/`.
+- El taller de árboles está en `http://localhost:8000/editor/arboles.html`. Live Server usa los encabezados para WeedJS definidos en `.vscode/settings.json`; si ya estaba iniciado, reinicialo para aplicarlos.
 - `?semilla=N` abre ese barrio. Los knobs (el panel de la derecha) quedan guardados en el navegador.
 - 🎲 otra semilla; 🚗 manejar un auto por el barrio; 🏠 la casa en 3D; los botones de capas y de depuración, en el panel.
 

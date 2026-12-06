@@ -110,8 +110,9 @@ const Arboles = (() => {
   // ---- pinta un esqueleto en capas: 0 el tronco, 1..n cada rama con su follaje, n + 1 la cima (con su guía). soloTronco: sólo la
   // capa 0 (las ramas de un árbol salen de la librería de su especie)
   // giros (opcional): por rama, {x, y, c, s}: su dibujo girado sobre su base (px de pantalla) antes de pintarlo
-  function pintar(sk, tipo, soloTronco, giros = null) {
+  function pintar(sk, tipo, soloTronco, giros = null, paraMapas = false) {
     const { E, segs, racimos, n, r } = sk, esp = tipo.split("_")[0], pal = PAL[esp] || PAL.fresno;
+    const segmentos3D = paraMapas ? segs.map((sg) => ({ a: sg.a, b: sg.b, r0: sg.r0, r1: sg.r1 })) : null, hojas3D = paraMapas ? [] : null;
     const P2 = (q, rama) => { const [x, y] = PX(...q), g = giros && giros[rama]; if (!g) return [x, y]; const dx = x - g.x, dy = y - g.y; return [g.x + dx * g.c - dy * g.s, g.y + dx * g.s + dy * g.c]; };
     // luz en pantalla: de arriba a la izquierda (como el sol del barrio visto desde la cámara)
     const LX = -.55, LY = -.6, LZ = .58;
@@ -138,6 +139,7 @@ const Arboles = (() => {
       for (let j = 0; j < nT; j++) { const u = r() * 2 - 1, th = r() * Math.PI * 2, sq = Math.sqrt(1 - u * u); let dir = [sq * Math.cos(th), sq * Math.sin(th), .25 + .75 * Math.abs(u)];
         const l = Math.hypot(dir[0], dir[1], dir[2]); dir = dir.map(v => v / l); const len = Rm * (.6 + r() * .4);
         const b = [c.c[0] + dir[0] * len, c.c[1] + dir[1] * len, c.c[2] + dir[2] * len * .85]; ramitas.push({ a: c.c, b });
+        if (segmentos3D) segmentos3D.push({ a: c.c, b, r0: .02, r1: .01 });
         el.push({ t: 0, sg: { a: c.c, b, r0: .02, r1: .01, rama: c.rama, fina: true }, rama: c.rama, d: prof((c.c[0] + b[0]) / 2, (c.c[1] + b[1]) / 2, (c.c[2] + b[2]) / 2) }); }
       for (let k = 0; k < N; k++) {
         const tw = ramitas[k % nT], punta = k < nT, sT = punta ? 1 : .3 + r() * .7, jit = () => (r() - .5) * .08;
@@ -146,7 +148,7 @@ const Arboles = (() => {
         if (!punta && n3[1] > .55 && r() < .6) continue;                                     // las de atrás casi no se ven: menos trabajo
         const lit = n3[0] * LW[0] + n3[1] * LW[1] + n3[2] * LW[2], ao = (1 - Math.min(1, p3[2] / Htop)) * .9 + (rr < Rm * .7 ? .5 : 0);
         const tono = Math.max(1, Math.min(4, Math.round(3.3 + lit * 1.5 - ao * .8 + (r() - .5) * .6)));
-        el.push({ t: 1, p: p3, tono, rama: c.rama, d: prof(...p3), n: 5 + r.int(0, 2), rot: r() * Math.PI * 2, L: (3.6 + r() * 1.6) * SF / 30, brillo: lit > .55 && r() < .6, cayo: cae() >= deja && !(punta && (fijo || deja)) });   // la de la punta de cada ramita, en un racimo con hojas, no se cae
+        el.push({ t: 1, p: p3, normal3: n3, tono, rama: c.rama, d: prof(...p3), n: 5 + r.int(0, 2), rot: r() * Math.PI * 2, L: (3.6 + r() * 1.6) * SF / 30, brillo: lit > .55 && r() < .6, cayo: cae() >= deja && !(punta && (fijo || deja)) });   // la de la punta de cada ramita, en un racimo con hojas, no se cae
       } }
     el.sort((p, q) => q.d - p.d);
     // caja total
@@ -196,7 +198,9 @@ const Arboles = (() => {
         disc(buf, X, Y, e.L * .32, (px, py) => put(buf, px, py, pal[Math.max(0, T - 2)]));
         const hojas = []; for (let k = 0; k < e.n; k++) { const a = e.rot + k / e.n * Math.PI * 2 + (r() - .5) * .5; hojas.push(a); }
         hojas.sort((p, q) => Math.sin(p) - Math.sin(q));                             // las que apuntan hacia abajo (hacia la cámara), al final
-        for (const a of hojas) { const hx = Math.cos(a), hy = Math.sin(a) * .78; hoja(buf, X, Y, gr ? hx * gr.c - hy * gr.s : hx, gr ? hx * gr.s + hy * gr.c : hy, e.L * (.85 + r() * .3), Math.max(1.2, e.L * .3), T, e.brillo && Math.sin(a) < .2); }
+        for (const a of hojas) { const hx = Math.cos(a), hy = Math.sin(a) * .78, len = e.L * (.85 + r() * .3), wid = Math.max(1.2, e.L * .3);
+          hoja(buf, X, Y, gr ? hx * gr.c - hy * gr.s : hx, gr ? hx * gr.s + hy * gr.c : hy, len, wid, T, e.brillo && Math.sin(a) < .2);
+          if (hojas3D) hojas3D.push({ p: e.p, n: e.normal3, angle: a, len: len / SF, wid: wid / SF }); }
       }
     }
     // tronco pintado a la cal ("<tipo>_c", árboles de vereda): la corteza del tronco, blanca hasta 1,2 m, con el borde de arriba
@@ -206,7 +210,8 @@ const Arboles = (() => {
       for (let y = Math.max(0, Math.floor(top - 3)); y < Hc; y++) for (let x = 0; x < Wc; x++) { const i = (y * Wc + x) * 4; if (!c0[i + 3]) continue;
         if (y < top + ((x * 7 + 3) % 5) - 2) continue;
         for (let k = 0; k < 5; k++) if (c0[i] === BARK[k][0] && c0[i + 1] === BARK[k][1] && c0[i + 2] === BARK[k][2]) { const c = CAL[k]; c0[i] = c[0]; c0[i + 1] = c[1]; c0[i + 2] = c[2]; break; } } }
-    return { capas, x0, y0, Wc, Hc };
+    if (segmentos3D) for (const c of racimos) if (c.cima) segmentos3D.push({ a: c.desde, b: c.c, r0: c.grosor, r1: c.grosor * .6 });
+    return { capas, x0, y0, Wc, Hc, segmentos3D, hojas3D };
   }
   // la base de cada capa (m): el pie del tronco, el arranque de cada rama, la cima desde lo alto del tronco
   const basesDe = (sk) => { const B = [[0, 0, 0]]; for (let i = 1; i <= sk.n; i++) { const sg = sk.segs.find(q => q.rama === i); B.push(sg ? sg.a : [0, 0, 0]); } B.push(sk.cima); return B; };
@@ -258,6 +263,84 @@ const Arboles = (() => {
     T = { nombre: k, ...cortar(P, P.capas[0], [0, 0, 0], 0) }; troncos.set(k, T); return T;
   }
   const difAng = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add3 = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+  const MAP_COLOR = [128, 128, 128];
+  function tubo3D(scene, a, b, r0, r1) {
+    const axis = R3.norm(sub3(b, a)), ref = Math.abs(axis[2]) < .9 ? [0, 0, 1] : [0, 1, 0];
+    const u = R3.norm(R3.cross(axis, ref)), v = R3.norm(R3.cross(axis, u)), lados = 8;
+    for (let i = 0; i < lados; i++) {
+      const t0 = i * Math.PI * 2 / lados, t1 = (i + 1) * Math.PI * 2 / lados;
+      const radial0 = [u[0] * Math.cos(t0) + v[0] * Math.sin(t0), u[1] * Math.cos(t0) + v[1] * Math.sin(t0), u[2] * Math.cos(t0) + v[2] * Math.sin(t0)];
+      const radial1 = [u[0] * Math.cos(t1) + v[0] * Math.sin(t1), u[1] * Math.cos(t1) + v[1] * Math.sin(t1), u[2] * Math.cos(t1) + v[2] * Math.sin(t1)];
+      const p = add3(a, radial0, r0), q = add3(a, radial1, r0), end0 = add3(b, radial0, r1), end1 = add3(b, radial1, r1);
+      scene.quad(p, sub3(q, p), sub3(end0, p), MAP_COLOR, { both: true, tri: true });
+      scene.quad(q, sub3(end1, q), sub3(end0, q), MAP_COLOR, { both: true, tri: true });
+    }
+  }
+  function renderMapas(tipo, tree) {
+    const baseTipo = tipo.replace(/_c$/, ""), sk = esqueleto(baseTipo), p = pintar(sk, tipo, false, null, true), scene = new R3.Scene(), detail = R3.DET;
+    for (const sg of p.segmentos3D) tubo3D(scene, sg.a, sg.b, sg.r0, sg.r1);
+    for (const leaf of p.hojas3D) {
+      const n = R3.norm(leaf.n), ref = Math.abs(n[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
+      const tangent = R3.norm(R3.cross(ref, n)), bitangent = R3.norm(R3.cross(n, tangent));
+      const u = [tangent[0] * Math.cos(leaf.angle) + bitangent[0] * Math.sin(leaf.angle),
+        tangent[1] * Math.cos(leaf.angle) + bitangent[1] * Math.sin(leaf.angle),
+        tangent[2] * Math.cos(leaf.angle) + bitangent[2] * Math.sin(leaf.angle)];
+      const v = R3.norm(R3.cross(n, u)), origin = add3(add3(leaf.p, u, -leaf.len / 2), v, -leaf.wid / 2);
+      scene.quad(origin, [u[0] * leaf.len, u[1] * leaf.len, u[2] * leaf.len],
+        [v[0] * leaf.wid, v[1] * leaf.wid, v[2] * leaf.wid], MAP_COLOR, { both: true });
+    }
+
+    let model;
+    R3.setDetalle(5 / 3);
+    try { model = scene.render({ mapas: true, outline: false }); }
+    finally { R3.setDetalle(detail); }
+    if (!model) throw new Error(`No se pudieron generar los mapas 3D de ${tipo}`);
+
+    const w = tree.canvas.width, h = tree.canvas.height, src = tree.canvas.getContext("2d").getImageData(0, 0, w, h);
+    const mh = model.alto.getContext("2d").getImageData(0, 0, model.canvas.width, model.canvas.height);
+    const mn = model.normal.getContext("2d").getImageData(0, 0, model.canvas.width, model.canvas.height);
+    const known = new Uint8Array(w * h), height = new ImageData(w, h), normal = new ImageData(w, h);
+    const dx = Math.round(tree.ox - model.ax), dy = Math.round(tree.oy - model.ay), mw = model.canvas.width, mheight = model.canvas.height;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (!src.data[i + 3]) continue;
+      const mx = x - dx, my = y - dy;
+      if (mx < 0 || my < 0 || mx >= mw || my >= mheight) continue;
+      const j = (my * mw + mx) * 4;
+      if (!mh.data[j + 3] || !mn.data[j + 3]) continue;
+      height.data.set(mh.data.subarray(j, j + 4), i);
+      normal.data.set(mn.data.subarray(j, j + 4), i);
+      height.data[i + 3] = normal.data[i + 3] = 255;
+      known[y * w + x] = 1;
+    }
+    for (let ring = 0; ring < 8; ring++) {
+      const fill = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const q = y * w + x, i = q * 4;
+        if (known[q] || !src.data[i + 3]) continue;
+        for (const [ox, oy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const xx = x + ox, yy = y + oy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const b = yy * w + xx;
+          if (!known[b]) continue;
+          fill.push([q, b]); break;
+        }
+      }
+      for (const [q, b] of fill) {
+        height.data.set(height.data.subarray(b * 4, b * 4 + 4), q * 4);
+        normal.data.set(normal.data.subarray(b * 4, b * 4 + 4), q * 4);
+        known[q] = 1;
+      }
+      if (!fill.length) break;
+    }
+    const lienzo = (data) => {
+      const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+      canvas.getContext("2d").putImageData(data, 0, 0); return canvas;
+    };
+    return { alto: lienzo(height), normal: lienzo(normal) };
+  }
   // ---- un tipo de árbol: el tronco común, estirado a su alto y su grosor, y, de la librería de su especie, para cada rama la de largo
   // más parecido, sin repetir si se puede, girada a su ángulo (las de la librería van paradas), una sí y una no en espejo, y estirada
   // a su largo; la cima, la de la especie
@@ -294,5 +377,5 @@ const Arboles = (() => {
     cache.set(tipo, res); return res;
   }
   function clear() { cache.clear(); libs.clear(); troncos.clear(); }
-  return { ESPECIES, TIPOS, ESCALA, pick, render, clear };
+  return { ESPECIES, TIPOS, ESCALA, pick, render, renderMapas, clear };
 })();
