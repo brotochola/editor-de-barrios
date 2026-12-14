@@ -216,7 +216,8 @@ const Exportar = (() => {
       const cv = document.createElement("canvas"); cv.width = 2048; cv.height = Math.max(4, y + rowH); const g = cv.getContext("2d"), frames = {};
       items.forEach((it, i) => { const [px, py] = pos[i]; g.drawImage(it.p.canvas, px, py); frames[it.nm] = fr(px, py, it.p.w, it.p.h); });
       archivos.push(["img/arboles.png", await png(cv)], ["img/arboles.json", json(hoja(frames, "arboles.png", cv))]); hojas.push("arboles"); }
-    // un prefab por tipo de árbol, y otro en espejo (config.fl: 1, todo ya dado vuelta) si algún árbol de ese tipo va en espejo: el tronco
+    // un prefab por tipo de árbol, y otro en espejo (todo ya dado vuelta en sus números, sin config.fl: el juego y la vista lo darían
+    // vuelta otra vez y quedaría derecho) si algún árbol de ese tipo va en espejo: el tronco
     // (config.trunk, con su ancla y su escala) es el dibujo de la entidad, la silueta (config.sil) su sombra, y cada
     // rama una decoración colgada (attached), anclada en su base, girada, en espejo y estirada, que se mece. El orden dentro del árbol
     // (innerZ): las ramas de atrás antes que el tronco (negativas), las de adelante después
@@ -229,7 +230,7 @@ const Exportar = (() => {
         ramas.agregar(cuadro, { x: r1(p.dx * E * fl), y: r1(p.dy * E), scaleX: r3(E * fl * p.sx), scaleY: r3(E * p.sy), rotation: r3(p.rot * fl), anchorX: r2(p.ax), anchorY: r2(p.ay),
           innerZ: p.z, sortOffsetY: p.z > 0 ? r1(COPA_ADELANTE) : 0, sway: p.sway ? 1 : 0, swayAmplitude: r3(.01 + az() * .01), swayFrequency: r3(.4 + az() * .3) }); }
       if (S) Object.assign(config, { sil: "arboles_" + base(t) + "_sil", silAnchor: [r4(S.ax), r4(S.ay)], silScale: [r3(E / SIL * fl), r3(E / SIL)] });
-      config.height = r1(R.h * E); config.r = r1(.28 * PXM); if (esp) config.fl = 1;
+      config.height = r1(R.h * E); config.r = r1(.28 * PXM);
       prefabs[nombre] = { class: "Arbol", config, decorations: [ramas.salida({ sortOffsetY: 0 })].filter(Boolean) };
       return nombre; };
     let nPiezasArboles = 0;
